@@ -4,16 +4,75 @@ import { useMemo } from "react"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Calendar, ExternalLink, Loader2, Package } from "lucide-react"
+import { Calendar, Crown, ExternalLink, Loader2, Package, Users } from "lucide-react"
 import { formatDate, getModId, isListedMod, isModOfDeveloper, type Mod } from "@/lib/mods"
-import { modlistTeamUrl } from "@/lib/modlist"
+import Link from "next/link"
+import { modlistTeamUrl, type TeamLink, type TeamMemberLink } from "@/lib/modlist"
 import { useT } from "@/lib/use-lang"
 import { BackButton } from "@/components/back-button"
 import { ModCard, useMods } from "@/components/mod-card"
 import { useModDialog } from "@/components/mod-detail"
 import { DeveloperAvatar } from "@/components/developer"
 
-export default function DeveloperProfile({ developerId, initialMods }: { developerId: string; initialMods?: Mod[] }) {
+// A small round (person) or rounded-square (team) picture, or the name's first letter
+function MiniAvatar({ src, name, square }: { src?: string; name: string; square?: boolean }) {
+  const shape = square ? "rounded-md" : "rounded-full"
+  return src ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" loading="lazy" className={`h-9 w-9 shrink-0 bg-muted object-cover ${shape}`} />
+  ) : (
+    <span className={`flex h-9 w-9 shrink-0 items-center justify-center bg-muted text-sm font-semibold ${shape}`}>
+      {name.slice(0, 1).toUpperCase()}
+    </span>
+  )
+}
+
+const chipClass =
+  "flex min-w-0 items-center gap-3 rounded-lg border bg-card px-3 py-2 text-sm transition-colors hover:border-primary/50 hover:bg-accent"
+
+function MemberChip({ member }: { member: TeamMemberLink }) {
+  const { t } = useT()
+  const body = (
+    <>
+      <MiniAvatar src={member.avatar} name={member.name} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{member.name}</span>
+        {member.owner && (
+          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+            <Crown className="h-3 w-3" />
+            {t("dev.owner")}
+          </span>
+        )}
+      </span>
+      {!member.href && member.external && <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />}
+    </>
+  )
+  if (member.href)
+    return (
+      <Link href={member.href} className={chipClass}>
+        {body}
+      </Link>
+    )
+  if (member.external)
+    return (
+      <a href={member.external} target="_blank" rel="noopener noreferrer" className={chipClass}>
+        {body}
+      </a>
+    )
+  return <div className={chipClass.replace(/hover:\S+/g, "")}>{body}</div>
+}
+
+export default function DeveloperProfile({
+  developerId,
+  initialMods,
+  members,
+  teams,
+}: {
+  developerId: string
+  initialMods?: Mod[]
+  members?: TeamMemberLink[]
+  teams?: TeamLink[]
+}) {
   const { t, locale } = useT()
   const { mods, error, isLoading } = useMods(initialMods)
   const { openMod, dialog } = useModDialog(mods)
@@ -112,6 +171,37 @@ export default function DeveloperProfile({ developerId, initialMods }: { develop
               </Button>
             )}
           </section>
+
+          {members && members.length > 0 && (
+            <section className="space-y-4">
+              <div className="flex items-center gap-2">
+                <h3 className="text-xl font-semibold">{t("dev.members")}</h3>
+                <Badge variant="secondary">{members.length}</Badge>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {members.map((member, index) => (
+                  <MemberChip key={`${member.name}-${index}`} member={member} />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {teams && teams.length > 0 && (
+            <section className="space-y-3">
+              <h3 className="flex items-center gap-2 text-xl font-semibold">
+                <Users className="h-5 w-5" />
+                {t("dev.teams")}
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                {teams.map((team) => (
+                  <Link key={team.href} href={team.href} className={chipClass}>
+                    <MiniAvatar src={team.logo} name={team.name} square />
+                    <span className="truncate font-medium">{team.name}</span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
 
           <section className="space-y-4">
             <div className="flex items-center gap-2">

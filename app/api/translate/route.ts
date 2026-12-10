@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { LANGS, type Lang } from "@/lib/i18n"
-import { fetchModVersionFromUpstream, findModByKey, getModsSafe, isDiscordMod, type Mod } from "@/lib/mods"
+import { fetchModVersionFromUpstream, findModByKey, getModsSafe, showsModlistData, type Mod } from "@/lib/mods"
+import { fetchModlistChangelog } from "@/lib/modlist"
 import {
   isTranslationConfigured,
   MAX_TRANSLATION_CHARS,
@@ -58,18 +59,32 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // `name` is the page key; mods only on modlist.org have one description for every version
+    // `name` is the page key
     const listed = findModByKey(await getModsSafe(), name)
-    let mod: Mod | null = listed && !isDiscordMod(listed) ? listed : null
-    // The latest version may only be served at mods/{name}/, so fall back to it when the version matches
-    if (!mod && version) mod = await fetchModVersionFromUpstream(name, version)
-    if (!mod) {
-      const latest = await fetchModVersionFromUpstream(name)
-      if (!version || latest?.version === version) mod = latest
+    let description: string | undefined
+    if (params.get("field") === "changelog") {
+      // A modlist.org version's changelog
+      const branch = params.get("branch")?.trim()
+      const slug = listed?.modlist?.slug
+      description = slug && version
+        ? ((await fetchModlistChangelog(slug, version, branch && /^[\w-]{1,40}$/.test(branch) ? branch : undefined)) ?? undefined)
+        : undefined
+    } else {
+      // Entries shown with modlist.org's data have one description for all of its versions
+      const isModlistVersion =
+        !!listed && (!version || listed.version === version || !!listed.versions?.some((v) => v.source === "modlist" && v.version === version))
+      let mod: Mod | null = listed && showsModlistData(listed) && isModlistVersion ? listed : null
+      // The latest version may only be served at mods/{name}/, so fall back to it when the version matches
+      if (!mod && version) mod = await fetchModVersionFromUpstream(name, version)
+      if (!mod) {
+        const latest = await fetchModVersionFromUpstream(name)
+        if (!version || latest?.version === version) mod = latest
+      }
+      // A merged mod showing the bot's description at a version from modlist.org
+      if (!mod && listed && isModlistVersion) mod = listed
+      description = mod?.description
     }
-    // A merged mod whose newest version is from modlist.org shows the bot's latest description
-    if (!mod && listed && listed.version === version) mod = listed
-    const description = mod?.description?.trim()
+    description = description?.trim()
     if (!description) return NextResponse.json({ error: "Description not found" }, { status: 404 })
     if (description.length > MAX_TRANSLATION_CHARS) {
       return NextResponse.json({ error: "Description is too long to translate" }, { status: 413 })
