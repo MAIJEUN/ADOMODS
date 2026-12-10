@@ -8,16 +8,19 @@ import { Loader2 } from "lucide-react"
 import { stripDiscordEmoji } from "@/lib/discord-markdown"
 import { useFavorites } from "@/lib/favorites"
 import { matchesQuery, toChosungKey } from "@/lib/hangul"
-import { countActiveFilters, ModFilters, SORT_TYPES, type FilterState, type SortType } from "@/components/mod-filters"
+import { countActiveFilters, MOD_SOURCES, ModFilters, SORT_TYPES, type FilterState, type SortType } from "@/components/mod-filters"
 import {
   getDeveloperId,
   getDevelopers,
   getModHref,
   getModId,
+  isDiscordMod,
   isListedMod,
+  isModlistMod,
   isUploadedWithin,
   RECENT_MOD_DAYS,
   type Mod,
+  type ModSource,
 } from "@/lib/mods"
 import { useT } from "@/lib/use-lang"
 import { isPlainClick, ModCard, useMods } from "@/components/mod-card"
@@ -48,10 +51,11 @@ const savedState = {
   scrollY: 0,
 }
 
-// ?q=...&sort=...&dev=<id>&dev=<id>&fav=1 — shareable and survives reloads
+// ?q=...&sort=...&dev=<id>&dev=<id>&fav=1&src=modlist — shareable and survives reloads
 const parseQuery = (search: string) => {
   const params = new URLSearchParams(search)
   const sort = params.get("sort")
+  const source = params.get("src") as ModSource | null
   const developers = params.getAll("dev").filter(Boolean)
   return {
     searchQuery: params.get("q") ?? "",
@@ -59,6 +63,7 @@ const parseQuery = (search: string) => {
     filters: {
       developers: developers.length > 0 ? developers : undefined,
       favoritesOnly: params.get("fav") === "1" || undefined,
+      source: source && MOD_SOURCES.includes(source) ? source : undefined,
     } satisfies FilterState,
   }
 }
@@ -69,6 +74,7 @@ const buildQuery = (searchQuery: string, sortBy: SortType, filters: FilterState)
   if (sortBy !== "newest") params.set("sort", sortBy)
   for (const id of filters.developers ?? []) params.append("dev", id)
   if (filters.favoritesOnly) params.set("fav", "1")
+  if (filters.source) params.set("src", filters.source)
   const query = params.toString()
   return query ? `?${query}` : ""
 }
@@ -184,7 +190,10 @@ export default function ModsList({ initialMods }: { initialMods?: Mod[] }) {
         modsArray.map((mod) => [
           mod,
           {
-            text: [mod.name, mod.description, mod.author, mod.cachedUsername].filter(Boolean).join("\n").toLowerCase(),
+            text: [mod.name, mod.description, mod.modlist?.summary, mod.author, mod.cachedUsername]
+              .filter(Boolean)
+              .join("\n")
+              .toLowerCase(),
             chosung: toChosungKey(`${sortName(mod)} ${mod.cachedUsername ?? ""}`),
           },
         ]),
@@ -204,6 +213,8 @@ export default function ModsList({ initialMods }: { initialMods?: Mod[] }) {
         if (!isListedMod(mod)) return false
         if (filters.developers?.length && !filters.developers.includes(getDeveloperId(mod) ?? "")) return false
         if (filters.favoritesOnly && !favorites.has(getModId(mod))) return false
+        if (filters.source === "discord" && !isDiscordMod(mod)) return false
+        if (filters.source === "modlist" && !isModlistMod(mod)) return false
         if (!query) return true
         const entry = searchIndex.get(mod)
         return !!entry && matchesQuery(entry.text, entry.chosung, query)
@@ -269,7 +280,6 @@ export default function ModsList({ initialMods }: { initialMods?: Mod[] }) {
             {t("home.title")}
             {listedCount > 0 && <span className="ml-2 font-medium text-muted-foreground/70">{listedCount}</span>}
           </h1>
-          <p className="text-sm text-muted-foreground">{t("home.subtitle")}</p>
         </header>
         <ModFilters
           searchQuery={searchQuery}

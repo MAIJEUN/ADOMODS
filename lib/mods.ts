@@ -1,4 +1,6 @@
+import type { Lang } from "@/lib/i18n"
 import { safeExternalUrl } from "@/lib/image-proxy"
+import { fetchModlistMods, mergeModlist } from "@/lib/modlist"
 
 // Overridable for local testing against a mock API
 export const MODS_API_URL = process.env.MODS_API_URL || "https://bot.adofai.gg/api/mods/"
@@ -27,11 +29,40 @@ export interface Mod {
   hideFromSearch?: boolean
   // Every published version of this mod, including the current one
   versions?: ModVersion[]
+  // Where the entry comes from: the ADOFAI.gg Discord bot, modlist.org, or both (one entry, see lib/modlist.ts)
+  sources?: ModSource[]
+  // The modlist.org side of the mod
+  modlist?: ModlistInfo
+  // The page address (/mods/[key]) when it isn't the name: a modlist.org mod named like a different bot mod
+  key?: string
+  // Uploaded by a team (a modlist.org organization) rather than a person
+  isTeam?: boolean
+}
+
+export type ModSource = "discord" | "modlist"
+
+export interface ModlistInfo {
+  slug: string
+  // Latest stable version there, which may be older than the bot's
+  version?: string
+  uploadedTimestamp?: number
+  // One-line summary, shown on cards for mods that are only on modlist.org
+  summary?: string
+  // Official translations of the summary and description, by site language
+  translations?: Partial<Record<Lang, { summary?: string; description?: string }>>
+  // Changelog of `version`; older versions' come from /api/mod-version
+  changelog?: string
+  logo?: string
+  sourceUrl?: string
+  communityUrl?: string
+  team?: { name: string; slug: string }
 }
 
 export interface ModVersion {
   version: string
   uploadedTimestamp?: number
+  // Versions from modlist.org; the others are the bot's
+  source?: "modlist"
 }
 
 // Only the fields the UI uses; keeps the API response and the server-rendered page payload small
@@ -125,14 +156,24 @@ export const getModId = (mod: Mod) => String(mod._id ?? mod.id)
 
 // Mod pages are addressed by name: the bot keys mods by name, it doesn't change with new versions, and
 // it reads well in search results
-export const getModHref = (mod: Mod) => `/mods/${encodeURIComponent(mod.name)}`
+export const getModKey = (mod: Mod) => mod.key ?? mod.name
+export const getModHref = (mod: Mod) => `/mods/${encodeURIComponent(getModKey(mod))}`
 
 // The mod a /mods/[key] URL points to: by name, or by the ID older links used. A listed entry wins over a
 // hidden one with the same name.
 export const findModByKey = (mods: Mod[], key: string) =>
-  mods.find((mod) => mod.name === key && isListedMod(mod)) ??
-  mods.find((mod) => mod.name === key) ??
+  mods.find((mod) => getModKey(mod) === key && isListedMod(mod)) ??
+  mods.find((mod) => getModKey(mod) === key) ??
   mods.find((mod) => getModId(mod) === key)
+
+// Entries from the Discord bot (also when merged with modlist.org); older data has no `sources`
+export const isDiscordMod = (mod: Mod) => !mod.sources || mod.sources.includes("discord")
+export const isModlistMod = (mod: Mod) => !!mod.modlist
+
+// Card text for a mod only on modlist.org: its summary, in the reader's language when there's an official
+// translation. Bot entries show their description.
+export const getModSummary = (mod: Mod, lang: Lang) =>
+  isDiscordMod(mod) ? undefined : (mod.modlist?.translations?.[lang]?.summary ?? mod.modlist?.summary)
 
 const DAY_MS = 24 * 60 * 60 * 1000
 export const NEW_MOD_DAYS = 7
@@ -193,6 +234,8 @@ export interface Developer {
   latestUpload?: number
   // Their page: by current handle, or by ID when there's none or it's not unique
   href: string
+  // A modlist.org team rather than a person
+  isTeam: boolean
 }
 
 // Groups mods by developer; name/avatar come from the developer's newest mod
@@ -214,6 +257,7 @@ export function getDevelopers(mods: Mod[]): Developer[] {
       modCount: sorted.length,
       latestUpload: sorted[0].uploadedTimestamp,
       href: "",
+      isTeam: !!sorted[0].isTeam,
     }
   })
   const nameCount = new Map<string, number>()
@@ -263,10 +307,23 @@ export async function fetchModVersionFromUpstream(name: string, version?: string
   return entry && typeof entry === "object" ? slimMod(entry) : null
 }
 
+// Both listings as one. The bot's list is required (without it most pages would be missing); modlist.org
+// failing leaves its mods out until the next refresh.
+export async function fetchAllMods(): Promise<Mod[]> {
+  const [bot, modlist] = await Promise.all([
+    fetchModsFromUpstream(),
+    fetchModlistMods().catch((error) => {
+      console.error("modlist.org fetch error:", error)
+      return []
+    }),
+  ])
+  return mergeModlist(bot, modlist, isListedMod)
+}
+
 // For server-rendered pages: never fail the render, the client refetches if this comes back empty
 export async function getModsSafe(): Promise<Mod[]> {
   try {
-    return await fetchModsFromUpstream()
+    return await fetchAllMods()
   } catch (error) {
     console.error("Mods fetch error:", error)
     return []

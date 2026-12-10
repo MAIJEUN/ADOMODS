@@ -7,7 +7,7 @@ import { rememberNames } from "@/lib/mentions"
 import { useT } from "@/lib/use-lang"
 import { BackButton } from "@/components/back-button"
 import { useMods } from "@/components/mod-card"
-import { ModDetailView } from "@/components/mod-detail"
+import { ModDetailView, ModLogo } from "@/components/mod-detail"
 import { DiscordText } from "@/components/mod-markdown"
 
 // Standalone page for a shared /mods/[id] link
@@ -52,8 +52,11 @@ export default function ModPage({
 function ModPageContent({ mod }: { mod: Mod }) {
   return (
     <article className="space-y-6">
-      <h1 className="border-b border-border pb-5 text-3xl font-bold tracking-tight">
-        <DiscordText text={mod.name} />
+      <h1 className="flex items-center gap-3 border-b border-border pb-5 text-3xl font-bold tracking-tight">
+        <ModLogo mod={mod} className="h-10 w-10" />
+        <span className="min-w-0">
+          <DiscordText text={mod.name} />
+        </span>
       </h1>
       <ModDetailView mod={mod} variant="page" />
     </article>

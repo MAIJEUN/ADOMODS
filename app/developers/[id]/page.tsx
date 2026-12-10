@@ -37,7 +37,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (developer && name) {
     return {
       title: name,
-      description: `${name}님이 만든 얼불춤(A Dance of Fire and Ice) 모드 목록`,
+      description: devMods[0]?.isTeam
+        ? `${name} 팀이 만든 얼불춤(A Dance of Fire and Ice) 모드 목록`
+        : `${name}님이 만든 얼불춤(A Dance of Fire and Ice) 모드 목록`,
       alternates: { canonical: developer.path },
     }
   }

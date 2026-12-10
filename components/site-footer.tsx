@@ -9,6 +9,7 @@ import { Wordmark } from "@/components/wordmark"
 const DISCORD_CONTACT = "maijeun"
 const GITHUB_URL = "https://github.com/MAIJEUN/ADOMODS"
 const DATA_URL = "https://bot.adofai.gg/api/mods/"
+const MODLIST_URL = "https://modlist.org"
 const LEGACY_URL = "https://legacy.adomods.org"
 
 // Discord handles can't be linked to without the user ID, so the handle is copied instead
@@ -81,6 +82,12 @@ export function FooterSections({ className }: { className?: string }) {
             <a href={DATA_URL} target="_blank" rel="noopener noreferrer" className={linkClass}>
               <Database className="h-4 w-4" />
               {t("footer.data")}
+            </a>
+          </li>
+          <li>
+            <a href={MODLIST_URL} target="_blank" rel="noopener noreferrer" className={linkClass}>
+              <Database className="h-4 w-4" />
+              {t("footer.dataModlist")}
             </a>
           </li>
           <li>

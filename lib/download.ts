@@ -1,4 +1,5 @@
 import { safeExternalUrl } from "@/lib/image-proxy"
+import { parseModlistSlug } from "@/lib/modlist"
 
 export interface DownloadFile {
   name: string
@@ -24,7 +25,7 @@ export type DownloadPlan =
   | { kind: "file"; url: string }
   // Unknown page; opened in a new tab as before
   | { kind: "page"; url: string }
-  // Needs a server lookup (GitHub release, Drive folder, MediaFire page)
+  // Needs a server lookup (GitHub release, Drive folder, MediaFire page, modlist.org mod)
   | { kind: "resolve"; url: string }
 
 const FILE_EXTENSIONS = /\.(zip|rar|7z|tar|gz|dll|unitypackage|exe|jar|adofai|mp3|ogg|wav)$/i
@@ -88,6 +89,9 @@ export function getDownloadPlan(raw?: string): DownloadPlan | null {
     // Repo page, releases list, a release tag, a branch, ... -> latest release
     return { kind: "resolve", url: safe }
   }
+
+  // A modlist.org mod page: its files, one per loader / OS
+  if (parseModlistSlug(url)) return { kind: "resolve", url: safe }
 
   const drive = parseDriveId(url)
   if (drive?.type === "file") return { kind: "file", url: driveDownloadUrl(drive.id) }

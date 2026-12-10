@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server"
-import { fetchModsFromUpstream } from "@/lib/mods"
+import { fetchAllMods } from "@/lib/mods"
 
 export async function GET() {
   try {
-    const mods = await fetchModsFromUpstream()
+    const mods = await fetchAllMods()
     return NextResponse.json(mods, {
       headers: { "Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600" },
     })

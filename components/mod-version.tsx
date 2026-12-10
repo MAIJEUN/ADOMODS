@@ -5,7 +5,8 @@ import useSWR from "swr"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { History } from "lucide-react"
-import { getModVersions, type Mod, type ModVersion } from "@/lib/mods"
+import { getModVersions, isDiscordMod, type Mod, type ModVersion } from "@/lib/mods"
+import { modlistPageUrl } from "@/lib/modlist"
 import { useT } from "@/lib/use-lang"
 
 // Fields that differ between versions; everything else (name, author, IDs) comes from the latest entry
@@ -37,35 +38,55 @@ export interface ModVersionState {
   failed: boolean
 }
 
+// Both sources' versions; a version on both is taken from modlist.org, which has its files
+function mergeVersions(modlist: ModVersion[] = [], discord: ModVersion[] = []) {
+  const seen = new Set(modlist.map((v) => v.version))
+  return [...modlist, ...discord.filter((v) => v?.version && !seen.has(v.version))]
+}
+
 export function useModVersion(mod: Mod): ModVersionState {
-  // The mod list doesn't include version history; the single-mod endpoint does, so fetch it on demand
+  // The bot's list doesn't include version history; its single-mod endpoint does, so fetch it on demand.
+  // modlist.org versions come with the list.
   const { data: history } = useSWR(
-    mod.versions?.length ? null : `/api/mod-version?${new URLSearchParams({ name: mod.name })}`,
+    isDiscordMod(mod) ? `/api/mod-version?${new URLSearchParams({ name: mod.name })}` : null,
     fetcher,
     { revalidateOnFocus: false },
   )
   const versions = useMemo(
-    () => getModVersions(mod.versions?.length ? mod : { ...mod, versions: history?.versions }),
+    () => getModVersions({ ...mod, versions: mergeVersions(mod.versions, history?.versions) }),
     [mod, history],
   )
   const [selection, setSelection] = useState<{ mod: Mod; version: string } | null>(null)
   // A selection only applies to the mod it was made for (the dialog is reused across mods)
   const selected = selection?.mod === mod ? selection.version : mod.version
   const isLatest = !selected || selected === mod.version
+  const selectedEntry = versions.find((v) => v.version === selected)
+  const fromModlist = !isLatest && selectedEntry?.source === "modlist" && !!mod.modlist
 
   const { data, error, isLoading } = useSWR(
-    isLatest ? null : `/api/mod-version?${new URLSearchParams({ name: mod.name, version: selected! })}`,
+    isLatest || fromModlist ? null : `/api/mod-version?${new URLSearchParams({ name: mod.name, version: selected! })}`,
     fetcher,
     { revalidateOnFocus: false },
   )
 
   const shown = useMemo(() => {
-    if (isLatest || !data) return mod
+    if (isLatest) return mod
+    // modlist.org versions only differ in their files; the description stays the latest one
+    if (fromModlist) {
+      return {
+        ...mod,
+        version: selected,
+        uploadedTimestamp: selectedEntry?.uploadedTimestamp,
+        download: modlistPageUrl(mod.modlist!.slug),
+        parsedDownload: undefined,
+      }
+    }
+    if (!data) return mod
     const merged: Mod = { ...mod }
     for (const key of VERSIONED_FIELDS) (merged as unknown as Record<string, unknown>)[key] = data[key]
     merged.version = selected
     return merged
-  }, [isLatest, data, mod, selected])
+  }, [isLatest, fromModlist, data, mod, selected, selectedEntry])
 
   return {
     versions,
@@ -73,8 +94,8 @@ export function useModVersion(mod: Mod): ModVersionState {
     select: (version) => setSelection({ mod, version }),
     isLatest,
     shown,
-    loading: !isLatest && isLoading,
-    failed: !isLatest && !!error,
+    loading: !isLatest && !fromModlist && isLoading,
+    failed: !isLatest && !fromModlist && !!error,
   }
 }
 

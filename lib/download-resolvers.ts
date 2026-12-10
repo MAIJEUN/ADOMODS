@@ -1,3 +1,4 @@
+import { parseModlistSlug, resolveModlistDownload } from "@/lib/modlist"
 import { driveDownloadUrl, parseDriveId, parseGithubRepo, type DownloadFile, type ResolvedDownload } from "@/lib/download"
 
 const TIMEOUT_MS = 10_000
@@ -128,7 +129,10 @@ const decodeHtml = (text: string) =>
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&#x27;/g, "'")
 
-// `version` picks that release on GitHub (falls back to the latest when no tag matches)
+// `version` picks that release on GitHub (falls back to the latest when no tag matches) or that version on
+// modlist.org
 export async function resolveDownload(url: URL, version?: string): Promise<ResolvedDownload | null> {
+  const modlistSlug = parseModlistSlug(url)
+  if (modlistSlug) return resolveModlistDownload(modlistSlug, version)
   return (await resolveGithub(url, version)) ?? (await resolveDriveFolder(url)) ?? (await resolveMediafire(url))
 }

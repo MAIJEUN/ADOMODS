@@ -48,7 +48,6 @@ const ko = {
   "list.noFavorites": "즐겨찾기한 모드가 없습니다. 카드의 ☆ 버튼으로 추가해보세요.",
   "list.recent": "최근 올라온 모드",
   "home.title": "얼불춤 모드",
-  "home.subtitle": "ADOFAI.gg 디스코드에 올라온 모드를 찾아보고 바로 내려받으세요.",
   "list.all": "전체 모드",
   "list.results": "검색 결과 {n}개",
   "index.title": "전체 모드 목록",
@@ -128,6 +127,17 @@ const ko = {
   "footer.legacy": "이전 버전 사이트",
   "footer.disclaimer":
     "ADOMODS는 7th Beat Games 또는 ADOFAI.gg에서 제작되거나 승인받지 않았습니다.",
+  "source.label": "출처",
+  "source.all": "모든 출처",
+  "source.discord": "디스코드",
+  "source.fromModlist": "modlist.org에 올라온 모드",
+  "detail.modlist": "modlist.org에서 보기",
+  "detail.community": "커뮤니티",
+  "detail.changelog": "변경 내역",
+  "detail.officialTranslation": "modlist.org에 올라온 공식 번역이에요.",
+  "dev.team": "팀",
+  "dev.modlistTeam": "modlist.org 팀 페이지",
+  "footer.dataModlist": "모드 데이터 출처 (modlist.org)",
 }
 
 type Key = keyof typeof ko
@@ -170,7 +180,6 @@ const en: Record<Key, string> = {
   "list.noFavorites": "No favorites yet. Add some with the ☆ button on a card.",
   "list.recent": "Recently added",
   "home.title": "ADOFAI mods",
-  "home.subtitle": "Browse mods posted on the ADOFAI.gg Discord and download them in one click.",
   "list.all": "All mods",
   "list.results": "{n} results",
   "index.title": "All mods (A–Z)",
@@ -250,6 +259,17 @@ const en: Record<Key, string> = {
   "footer.legacy": "Previous version of the site",
   "footer.disclaimer":
     "ADOMODS is not created nor approved by 7th Beat Games or the ADOFAI.gg.",
+  "source.label": "Source",
+  "source.all": "All sources",
+  "source.discord": "Discord",
+  "source.fromModlist": "Listed on modlist.org",
+  "detail.modlist": "View on modlist.org",
+  "detail.community": "Community",
+  "detail.changelog": "Changelog",
+  "detail.officialTranslation": "Official translation from modlist.org.",
+  "dev.team": "Team",
+  "dev.modlistTeam": "Team page on modlist.org",
+  "footer.dataModlist": "Mod data source (modlist.org)",
 }
 
 const zh: Record<Key, string> = {
@@ -290,7 +310,6 @@ const zh: Record<Key, string> = {
   "list.noFavorites": "还没有收藏。点击卡片上的 ☆ 按钮即可收藏。",
   "list.recent": "最近上传",
   "home.title": "冰与火之舞模组",
-  "home.subtitle": "浏览 ADOFAI.gg Discord 上发布的模组，一键下载。",
   "list.all": "全部模组",
   "list.results": "{n} 个结果",
   "index.title": "全部模组列表",
@@ -370,6 +389,17 @@ const zh: Record<Key, string> = {
   "footer.legacy": "旧版网站",
   "footer.disclaimer":
     "ADOMODS 并非由 7th Beat Games 或 ADOFAI.gg 制作或认可。",
+  "source.label": "来源",
+  "source.all": "所有来源",
+  "source.discord": "Discord",
+  "source.fromModlist": "发布于 modlist.org 的模组",
+  "detail.modlist": "在 modlist.org 上查看",
+  "detail.community": "社区",
+  "detail.changelog": "更新日志",
+  "detail.officialTranslation": "这是 modlist.org 上的官方翻译。",
+  "dev.team": "团队",
+  "dev.modlistTeam": "modlist.org 团队页面",
+  "footer.dataModlist": "模组数据来源（modlist.org）",
 }
 
 const ja: Record<Key, string> = {
@@ -410,7 +440,6 @@ const ja: Record<Key, string> = {
   "list.noFavorites": "お気に入りはまだありません。カードの ☆ ボタンで追加できます。",
   "list.recent": "最近追加されたMOD",
   "home.title": "ADOFAI MOD",
-  "home.subtitle": "ADOFAI.gg Discordに投稿されたMODを探して、すぐにダウンロードできます。",
   "list.all": "すべてのMOD",
   "list.results": "検索結果 {n}件",
   "index.title": "MOD一覧",
@@ -489,6 +518,17 @@ const ja: Record<Key, string> = {
   "footer.data": "MODデータの提供元（bot.adofai.gg）",
   "footer.legacy": "以前のバージョンのサイト",
   "footer.disclaimer": "ADOMODSは7th Beat GamesおよびADOFAI.ggが制作・承認したものではありません。",
+  "source.label": "出典",
+  "source.all": "すべての出典",
+  "source.discord": "Discord",
+  "source.fromModlist": "modlist.org に掲載されたMOD",
+  "detail.modlist": "modlist.org で見る",
+  "detail.community": "コミュニティ",
+  "detail.changelog": "変更履歴",
+  "detail.officialTranslation": "modlist.org に掲載された公式翻訳です。",
+  "dev.team": "チーム",
+  "dev.modlistTeam": "modlist.org のチームページ",
+  "footer.dataModlist": "MODデータの出典（modlist.org）",
 }
 
 const fr: Record<Key, string> = {
@@ -529,7 +569,6 @@ const fr: Record<Key, string> = {
   "list.noFavorites": "Aucun favori pour l'instant. Ajoutez-en avec le bouton ☆ d'une carte.",
   "list.recent": "Ajoutés récemment",
   "home.title": "Mods ADOFAI",
-  "home.subtitle": "Parcourez les mods publiés sur le Discord ADOFAI.gg et téléchargez-les en un clic.",
   "list.all": "Tous les mods",
   "list.results": "{n} résultats",
   "index.title": "Liste de tous les mods",
@@ -608,6 +647,17 @@ const fr: Record<Key, string> = {
   "footer.data": "Source des données (bot.adofai.gg)",
   "footer.legacy": "Ancienne version du site",
   "footer.disclaimer": "ADOMODS n'est ni créé ni approuvé par 7th Beat Games ou ADOFAI.gg.",
+  "source.label": "Source",
+  "source.all": "Toutes les sources",
+  "source.discord": "Discord",
+  "source.fromModlist": "Publié sur modlist.org",
+  "detail.modlist": "Voir sur modlist.org",
+  "detail.community": "Communauté",
+  "detail.changelog": "Journal des modifications",
+  "detail.officialTranslation": "Traduction officielle de modlist.org.",
+  "dev.team": "Équipe",
+  "dev.modlistTeam": "Page de l’équipe sur modlist.org",
+  "footer.dataModlist": "Source des données (modlist.org)",
 }
 
 export type TranslationKey = Key

@@ -1,9 +1,30 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { fetchModVersionFromUpstream } from "@/lib/mods"
+import { fetchModlistChangelog } from "@/lib/modlist"
+
+// GET /api/mod-version?modlist=<slug>&version=<version> — that modlist.org version's changelog
+async function modlistChangelog(slug: string, version: string | undefined) {
+  if (!/^[\w.-]{1,100}$/.test(slug) || !version || version.length > 50) {
+    return NextResponse.json({ error: "slug and version are required" }, { status: 400 })
+  }
+  try {
+    const changelog = await fetchModlistChangelog(slug, version)
+    return NextResponse.json(
+      { changelog },
+      { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" } },
+    )
+  } catch (error) {
+    console.error("modlist.org changelog fetch error:", error)
+    return NextResponse.json({ error: "Failed to fetch changelog" }, { status: 502 })
+  }
+}
 
 // GET /api/mod-version?name=<mod name>&version=<version> — one past version of a mod.
 // Without version: the mod's latest entry, which carries the full version history.
 export async function GET(request: NextRequest) {
+  const modlist = request.nextUrl.searchParams.get("modlist")?.trim()
+  if (modlist) return modlistChangelog(modlist, request.nextUrl.searchParams.get("version")?.trim() || undefined)
+
   const name = request.nextUrl.searchParams.get("name")?.trim()
   const version = request.nextUrl.searchParams.get("version")?.trim()
   if (!name || name.length > 200 || (version && version.length > 50)) {

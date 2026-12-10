@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Calendar, ExternalLink, Loader2, Package } from "lucide-react"
 import { formatDate, getModId, isListedMod, isModOfDeveloper, type Mod } from "@/lib/mods"
+import { modlistTeamUrl } from "@/lib/modlist"
 import { useT } from "@/lib/use-lang"
 import { BackButton } from "@/components/back-button"
 import { ModCard, useMods } from "@/components/mod-card"
@@ -31,6 +32,8 @@ export default function DeveloperProfile({ developerId, initialMods }: { develop
   const avatarMod = developerMods.find((mod) => mod.cachedAvatar) ?? latest
   const firstUpload = developerMods[developerMods.length - 1]?.uploadedTimestamp
   const discordProfileUrl = latest?.user && /^\d+$/.test(latest.user) ? `https://discord.com/users/${latest.user}` : null
+  // Teams are modlist.org organizations
+  const team = latest?.isTeam ? developerMods.find((mod) => mod.modlist?.team)?.modlist?.team : undefined
 
   return (
     <div className="space-y-8">
@@ -69,7 +72,14 @@ export default function DeveloperProfile({ developerId, initialMods }: { develop
           <section className="flex flex-col gap-6 sm:flex-row sm:items-center">
             {avatarMod && <DeveloperAvatar mod={avatarMod} size="lg" />}
             <div className="min-w-0 flex-1 space-y-2">
-              <h1 className="text-3xl font-bold break-words">{name}</h1>
+              <h1 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-3xl font-bold break-words">
+                {name}
+                {team && (
+                  <Badge variant="outline" className="rounded-full px-2.5 text-xs font-medium">
+                    {t("dev.team")}
+                  </Badge>
+                )}
+              </h1>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                 <span className="flex items-center gap-1.5">
                   <Package className="h-4 w-4" />
@@ -85,6 +95,14 @@ export default function DeveloperProfile({ developerId, initialMods }: { develop
                 )}
               </div>
             </div>
+            {team && (
+              <Button variant="outline" asChild>
+                <a href={modlistTeamUrl(team.slug)} target="_blank" rel="noopener noreferrer">
+                  {t("dev.modlistTeam")}
+                  <ExternalLink className="ml-2 h-3 w-3" />
+                </a>
+              </Button>
+            )}
             {discordProfileUrl && (
               <Button variant="outline" asChild>
                 <a href={discordProfileUrl} target="_blank" rel="noopener noreferrer">

@@ -17,7 +17,9 @@ const AVATAR_SIZES = {
 export function DeveloperAvatar({ mod, size = "sm" }: { mod: Mod; size?: keyof typeof AVATAR_SIZES }) {
   const sources = useMemo(() => {
     const stored = getAvatarUrl(mod)
-    return [stored && proxyImage(stored), mod.user && `/api/avatar/${mod.user}`].filter((src): src is string => !!src)
+    // Only Discord user IDs can be looked up (teams and modlist.org-only accounts can't)
+    const current = mod.user && /^\d+$/.test(mod.user) ? `/api/avatar/${mod.user}` : null
+    return [stored && proxyImage(stored), current].filter((src): src is string => !!src)
   }, [mod])
   const [failedSources, setFailedSources] = useState<string[]>([])
   const src = sources.find((candidate) => !failedSources.includes(candidate))
@@ -27,13 +29,14 @@ export function DeveloperAvatar({ mod, size = "sm" }: { mod: Mod; size?: keyof t
     if (img?.complete && img.naturalWidth === 0 && img.currentSrc) fail()
   }, [fail])
   const name = mod.cachedUsername || "?"
-  const sizeClass = AVATAR_SIZES[size]
+  // Teams show their logo in a rounded square, people in a circle
+  const sizeClass = `${AVATAR_SIZES[size]} ${mod.isTeam ? (size === "lg" ? "rounded-2xl" : "rounded-md") : "rounded-full"}`
 
   if (!src) {
     return (
       <span
         aria-hidden
-        className={`${sizeClass} inline-flex shrink-0 items-center justify-center rounded-full bg-muted font-bold text-muted-foreground`}
+        className={`${sizeClass} inline-flex shrink-0 items-center justify-center bg-muted font-bold text-muted-foreground`}
       >
         {name.charAt(0).toUpperCase()}
       </span>
@@ -47,7 +50,7 @@ export function DeveloperAvatar({ mod, size = "sm" }: { mod: Mod; size?: keyof t
       alt=""
       loading="lazy"
       decoding="async"
-      className={`${sizeClass} shrink-0 rounded-full border border-border object-cover bg-muted`}
+      className={`${sizeClass} shrink-0 border border-border object-cover bg-muted`}
       ref={ref}
       onError={fail}
     />

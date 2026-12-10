@@ -92,7 +92,14 @@ export default function DevelopersList({ initialMods }: { initialMods?: Mod[] })
             >
               <DeveloperAvatar mod={dev.avatarMod} size="lg" />
               <div className="min-w-0 space-y-1">
-                <p className="truncate text-lg font-semibold">{dev.name}</p>
+                <p className="flex min-w-0 items-center gap-2">
+                  <span className="truncate text-lg font-semibold">{dev.name}</span>
+                  {dev.isTeam && (
+                    <Badge variant="outline" className="shrink-0 rounded-full px-2 text-[11px]">
+                      {t("dev.team")}
+                    </Badge>
+                  )}
+                </p>
                 <p className="text-sm text-muted-foreground">{t("dev.modCount", { n: dev.modCount })}</p>
                 {dev.latestUpload && (
                   <p className="text-xs text-muted-foreground">

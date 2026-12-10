@@ -40,12 +40,15 @@ export interface SourceRepo {
   fromDownload: boolean
 }
 
-// Every source repository a mod links to, most likely first: the download links' repository, then the ones
+// Every source repository a mod links to, most likely first: the one given on modlist.org, the download
+// links' repository, then the ones
 // the description links to, in order. Descriptions often link several (dependencies, related mods), so the
 // first one isn't always the mod's own.
 export function getSourceRepos(mod: Mod): SourceRepo[] {
   // parsedDownload first: it follows renamed repositories (OrbitRender was ADOFAIRenderer)
   const candidates = [
+    // The repository the uploader gave on modlist.org
+    { link: mod.modlist?.sourceUrl ?? "", fromDownload: false },
     ...[mod.parsedDownload, mod.download].map((link) => ({ link: link ?? "", fromDownload: true })),
     ...(mod.description?.match(REPO_LINK) ?? []).map((link) => ({ link, fromDownload: false })),
   ]
