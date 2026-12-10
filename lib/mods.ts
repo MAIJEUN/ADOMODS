@@ -39,7 +39,13 @@ export interface Mod {
   key?: string
   // Uploaded by a team (a modlist.org organization) rather than a person
   isTeam?: boolean
+  // modlist.org's developers when its data is shown: the team or author first, then the collaborators
+  // (the bot only knows its uploader, which is the mod's own user fields)
+  developers?: DeveloperRef[]
 }
+
+// Who a mod is credited to: the mod's own user fields (its uploader), or one of its modlist.org developers
+export type DeveloperRef = Pick<Mod, "user" | "cachedUsername" | "cachedAvatar" | "isTeam">
 
 export type ModSource = "discord" | "modlist"
 
@@ -202,15 +208,36 @@ export const getDiscordMessageUrl = (mod: Mod) => {
 }
 
 // Discord user ID is stable across username changes; fall back to the name for older entries
-export const getDeveloperId = (mod: Mod) => mod.user || mod.cachedUsername || null
+export const getDeveloperId = (dev: DeveloperRef) => dev.user || dev.cachedUsername || null
+
+// Everyone a mod is credited to, the uploader (or team) first
+export const getModDevelopers = (mod: Mod): DeveloperRef[] => (mod.developers?.length ? mod.developers : [mod])
+
+// What a developer called themselves on their newest mod, with that mod
+function developerEntries(mods: Mod[], developerId: string) {
+  return mods
+    .map((mod) => ({ mod, dev: getModDevelopers(mod).find((dev) => getDeveloperId(dev) === developerId) }))
+    .filter((entry): entry is { mod: Mod; dev: DeveloperRef } => !!entry.dev)
+    .sort((a, b) => (b.mod.uploadedTimestamp || 0) - (a.mod.uploadedTimestamp || 0))
+}
+
+// A developer's name, avatar and whether they're a team, from their newest mod
+export function getDeveloperInfo(mods: Mod[], developerId: string) {
+  const entries = developerEntries(mods, developerId)
+  return {
+    name: entries.find((entry) => entry.dev.cachedUsername)?.dev.cachedUsername,
+    avatar: entries.find((entry) => entry.dev.cachedAvatar)?.dev ?? entries[0]?.dev,
+    isTeam: !!entries[0]?.dev.isTeam,
+  }
+}
 
 // Developer pages are addressed by Discord handle (/developers/tjwogud), which reads better and shows up in
 // search results. Handles can change, so the page also answers to the user ID and to old handles still on
 // older mods, and redirects those to the current handle (app/developers/[id]/page.tsx).
 export const developerPath = (key: string) => `/developers/${encodeURIComponent(key)}`
 
-export const getDeveloperHref = (mod: Mod) => {
-  const key = mod.cachedUsername || getDeveloperId(mod)
+export const getDeveloperHref = (dev: DeveloperRef) => {
+  const key = dev.cachedUsername || getDeveloperId(dev)
   return key ? developerPath(key) : null
 }
 
@@ -218,31 +245,29 @@ export const getDeveloperHref = (mod: Mod) => {
 // their page should be at: the current handle, or the ID when there's no handle or another developer
 // has the same one
 export function resolveDeveloper(mods: Mod[], key: string): { id: string; path: string } | null {
-  let id: string | null = mods.some((mod) => mod.user === key) ? key : null
+  const devs = mods.flatMap(getModDevelopers)
+  let id: string | null = devs.some((dev) => dev.user === key) ? key : null
   if (!id) {
     const lower = key.toLowerCase()
-    const owners = new Set(mods.filter((mod) => mod.cachedUsername?.toLowerCase() === lower).map(getDeveloperId))
+    const owners = new Set(devs.filter((dev) => dev.cachedUsername?.toLowerCase() === lower).map(getDeveloperId))
     if (owners.size === 1) id = [...owners][0]
   }
   if (!id) return null
   const developerId = id
 
-  const own = mods
-    .filter((mod) => isModOfDeveloper(mod, developerId))
-    .sort((a, b) => (b.uploadedTimestamp || 0) - (a.uploadedTimestamp || 0))
-  const handle = own.find((mod) => mod.cachedUsername)?.cachedUsername
+  const handle = getDeveloperInfo(mods, developerId).name
   const handleTaken = !!handle && getDevelopers(mods).some((dev) => dev.id !== developerId && dev.name === handle)
   return { id: developerId, path: developerPath(handle && !handleTaken ? handle : developerId) }
 }
 
 export const isModOfDeveloper = (mod: Mod, developerId: string) =>
-  mod.user === developerId || (!mod.user && mod.cachedUsername === developerId)
+  getModDevelopers(mod).some((dev) => dev.user === developerId || (!dev.user && dev.cachedUsername === developerId))
 
 export interface Developer {
   id: string
   name: string
-  // Newest mod that has an avatar (or the newest mod), for DeveloperAvatar
-  avatarMod: Mod
+  // Their entry on the newest mod that has an avatar (or the newest mod), for DeveloperAvatar
+  avatarMod: DeveloperRef
   modCount: number
   latestUpload?: number
   // Their page: by current handle, or by ID when there's none or it's not unique
@@ -253,24 +278,27 @@ export interface Developer {
 
 // Groups mods by developer; name/avatar come from the developer's newest mod
 export function getDevelopers(mods: Mod[]): Developer[] {
-  const byId = new Map<string, Mod[]>()
+  const byId = new Map<string, { mod: Mod; dev: DeveloperRef }[]>()
   for (const mod of mods) {
-    const id = getDeveloperId(mod)
-    if (!id || !isListedMod(mod)) continue
-    const list = byId.get(id)
-    if (list) list.push(mod)
-    else byId.set(id, [mod])
+    if (!isListedMod(mod)) continue
+    for (const dev of getModDevelopers(mod)) {
+      const id = getDeveloperId(dev)
+      if (!id) continue
+      const list = byId.get(id)
+      if (list) list.push({ mod, dev })
+      else byId.set(id, [{ mod, dev }])
+    }
   }
-  const developers = [...byId].map(([id, devMods]) => {
-    const sorted = devMods.sort((a, b) => (b.uploadedTimestamp || 0) - (a.uploadedTimestamp || 0))
+  const developers = [...byId].map(([id, entries]) => {
+    const sorted = entries.sort((a, b) => (b.mod.uploadedTimestamp || 0) - (a.mod.uploadedTimestamp || 0))
     return {
       id,
-      name: sorted.find((mod) => mod.cachedUsername)?.cachedUsername || id,
-      avatarMod: sorted.find((mod) => mod.cachedAvatar) ?? sorted[0],
-      modCount: sorted.length,
-      latestUpload: sorted[0].uploadedTimestamp,
+      name: sorted.find((entry) => entry.dev.cachedUsername)?.dev.cachedUsername || id,
+      avatarMod: (sorted.find((entry) => entry.dev.cachedAvatar) ?? sorted[0]).dev,
+      modCount: new Set(sorted.map((entry) => entry.mod)).size,
+      latestUpload: sorted[0].mod.uploadedTimestamp,
       href: "",
-      isTeam: !!sorted[0].isTeam,
+      isTeam: !!sorted[0].dev.isTeam,
     }
   })
   const nameCount = new Map<string, number>()
@@ -279,12 +307,12 @@ export function getDevelopers(mods: Mod[]): Developer[] {
   return developers
 }
 
-export const getAvatarUrl = (mod: Mod) => {
-  const avatar = mod.cachedAvatar
+export const getAvatarUrl = (dev: DeveloperRef) => {
+  const avatar = dev.cachedAvatar
   if (!avatar) return null
   if (/^https?:\/\//.test(avatar)) return avatar
   // Bare avatar hash
-  if (mod.user) return `https://cdn.discordapp.com/avatars/${mod.user}/${avatar}.${avatar.startsWith("a_") ? "gif" : "png"}?size=128`
+  if (dev.user) return `https://cdn.discordapp.com/avatars/${dev.user}/${avatar}.${avatar.startsWith("a_") ? "gif" : "png"}?size=128`
   return null
 }
 

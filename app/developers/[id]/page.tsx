@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { notFound, permanentRedirect } from "next/navigation"
 import DeveloperProfile from "@/components/developer-profile"
-import { getDevelopers, getModsSafe, isModOfDeveloper, resolveDeveloper, type Mod } from "@/lib/mods"
+import { getDeveloperInfo, getDevelopers, getModsSafe, isModOfDeveloper, resolveDeveloper, type Mod } from "@/lib/mods"
 import { fetchModlistTeam, fetchModlistTeams, type TeamLink, type TeamMemberLink } from "@/lib/modlist"
 
 type Props = { params: Promise<{ id: string }> }
@@ -69,11 +69,11 @@ async function teamLinks(mods: Mod[], id: string): Promise<{ members?: TeamMembe
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { developer, devMods } = await findDeveloper(decodeId((await params).id))
-  const name = devMods.find((mod) => mod.cachedUsername)?.cachedUsername
+  const { name, isTeam } = getDeveloperInfo(devMods, developer?.id ?? "")
   if (developer && name) {
     return {
       title: name,
-      description: devMods[0]?.isTeam
+      description: isTeam
         ? `${name} 팀이 만든 얼불춤(A Dance of Fire and Ice) 모드 목록`
         : `${name}님이 만든 얼불춤(A Dance of Fire and Ice) 모드 목록`,
       alternates: { canonical: developer.path },

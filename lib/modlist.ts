@@ -1,5 +1,5 @@
 import type { Lang } from "@/lib/i18n"
-import type { Mod, ModVersion } from "@/lib/mods"
+import type { DeveloperRef, Mod, ModVersion } from "@/lib/mods"
 
 // modlist.org (https://github.com/modlist-org/modlist-org): a second mod listing next to the ADOFAI.gg Discord
 // bot. Its public API is the one the site itself uses; listed here with the modlist.org team's permission.
@@ -19,6 +19,14 @@ interface ModlistUser {
   globalName?: string | null
   avatar?: string | null
 }
+
+// A modlist.org user as a developer here: their Discord ID when the avatar link gives it away, so their bot
+// uploads share the page
+const userRef = (user: ModlistUser): DeveloperRef => ({
+  user: discordIdOf(user.avatar) ?? `modlist:${user._id}`,
+  cachedUsername: user.username ?? undefined,
+  cachedAvatar: user.avatar ?? undefined,
+})
 
 interface ModlistVersion {
   _id: string
@@ -40,7 +48,8 @@ export interface ModlistMod {
   games?: string[]
   // A user object for personal mods; the API leaves it null for organization mods
   authorId?: ModlistUser | string | null
-  organization?: { _id: string; name: string; slug: string; logo?: string } | null
+  organization?: { _id: string; name: string; slug: string; logo?: string; memberIds?: string[] } | null
+  collaboratorIds?: (ModlistUser | string)[]
   logo?: string
   sourceUrl?: string
   communityUrl?: string
@@ -152,18 +161,23 @@ function branchesOf(mod: ModlistMod): NonNullable<Mod["modlist"]>["branches"] {
   return branches.length > 1 ? branches : undefined
 }
 
-// Who the mod is listed under: its team (`team:` keeps teams apart from Discord user IDs), or its uploader,
-// matched to their Discord account where the avatar link gives it away, so their bot uploads share the page
-function ownerOf(mod: ModlistMod): Pick<Mod, "user" | "cachedUsername" | "cachedAvatar" | "isTeam"> {
+// Who the mod is listed under: its team (`team:` keeps teams apart from Discord user IDs), or its uploader
+function ownerOf(mod: ModlistMod): DeveloperRef {
   const author = typeof mod.authorId === "object" ? mod.authorId : null
   const team = mod.organization
-  const discordId = discordIdOf(author?.avatar)
-  return {
-    user: team ? `team:${team.slug}` : (discordId ?? (author ? `modlist:${author._id}` : undefined)),
-    cachedUsername: team?.name ?? author?.username ?? undefined,
-    cachedAvatar: team ? absolute(team.logo) : (author?.avatar ?? undefined),
-    isTeam: !!team || undefined,
-  }
+  if (team) return { user: `team:${team.slug}`, cachedUsername: team.name, cachedAvatar: absolute(team.logo), isTeam: true }
+  return author ? userRef(author) : { user: undefined, cachedUsername: undefined, cachedAvatar: undefined }
+}
+
+// Everyone modlist.org credits, as it lists them: the team or author, then collaborators outside the team
+function developersOf(mod: ModlistMod): DeveloperRef[] {
+  const owner = ownerOf(mod)
+  const author = typeof mod.authorId === "object" ? mod.authorId : null
+  const skip = new Set([...(mod.organization?.memberIds ?? []), ...(author ? [author._id] : [])])
+  const collaborators = (mod.collaboratorIds ?? [])
+    .filter((c): c is ModlistUser => typeof c === "object" && !!c && !skip.has(c._id))
+    .map(userRef)
+  return [owner, ...collaborators]
 }
 
 // Every published version, each with its branch
@@ -196,6 +210,7 @@ function modlistFields(mod: ModlistMod, latest: ModlistVersion) {
     // Off the default branch, the download is that branch's newest version
     download: modlistPageUrl(mod.slug, latest.branchId && latest.branchId !== defaultBranchOf(mod) ? latest.branchId : undefined),
     ...ownerOf(mod),
+    developers: developersOf(mod),
     versions: toVersions(mod),
     sources: ["modlist"],
     primary: "modlist",

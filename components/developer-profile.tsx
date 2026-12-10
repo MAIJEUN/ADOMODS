@@ -5,7 +5,7 @@ import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/ca
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Calendar, Crown, ExternalLink, Loader2, Package, Users } from "lucide-react"
-import { formatDate, getModId, isListedMod, isModOfDeveloper, type Mod } from "@/lib/mods"
+import { formatDate, getDeveloperInfo, getModId, isListedMod, isModOfDeveloper, type Mod } from "@/lib/mods"
 import Link from "next/link"
 import { modlistTeamUrl, type TeamLink, type TeamMemberLink } from "@/lib/modlist"
 import { useT } from "@/lib/use-lang"
@@ -85,14 +85,15 @@ export default function DeveloperProfile({
     [mods, developerId],
   )
 
-  // Newest entry has the most recent cached name/avatar
+  // Their name and avatar on their newest mod (they may be one of several developers there)
   const latest = developerMods[0]
-  const name = latest?.cachedUsername || developerId
-  const avatarMod = developerMods.find((mod) => mod.cachedAvatar) ?? latest
+  const info = useMemo(() => getDeveloperInfo(developerMods, developerId), [developerMods, developerId])
+  const name = info.name || developerId
+  const avatarMod = info.avatar
   const firstUpload = developerMods[developerMods.length - 1]?.uploadedTimestamp
-  const discordProfileUrl = latest?.user && /^\d+$/.test(latest.user) ? `https://discord.com/users/${latest.user}` : null
+  const discordProfileUrl = /^\d+$/.test(developerId) ? `https://discord.com/users/${developerId}` : null
   // Teams are modlist.org organizations
-  const team = latest?.isTeam ? developerMods.find((mod) => mod.modlist?.team)?.modlist?.team : undefined
+  const team = info.isTeam ? developerMods.find((mod) => mod.modlist?.team)?.modlist?.team : undefined
 
   return (
     <div className="space-y-8">

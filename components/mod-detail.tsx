@@ -8,7 +8,16 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Check, ChevronRight, ExternalLink, Github, Globe, Link2, Loader2, MessageSquare, Users } from "lucide-react"
 import { stripDiscordEmoji } from "@/lib/discord-markdown"
-import { findModByKey, formatDate, getDiscordMessageUrl, getDownloadUrl, getModHref, showsModlistData, type Mod } from "@/lib/mods"
+import {
+  findModByKey,
+  formatDate,
+  getDiscordMessageUrl,
+  getDownloadUrl,
+  getModDevelopers,
+  getModHref,
+  showsModlistData,
+  type Mod,
+} from "@/lib/mods"
 import { modlistPageUrl } from "@/lib/modlist"
 import { safeExternalUrl } from "@/lib/image-proxy"
 import { getSourceRepos, type SourceRepo } from "@/lib/source-repo"
@@ -286,11 +295,18 @@ function ModDetailMeta({ latestMod, mod }: { latestMod: Mod; mod: Mod }) {
       <SidebarSection title={t("detail.info")}>
         <dl className="space-y-2 text-sm">
           {latestMod.cachedUsername && (
-            <div className="flex items-center justify-between gap-3">
-              <dt className="text-muted-foreground">{t("detail.author")}</dt>
-              <dd className="flex min-w-0 items-center gap-1.5">
-                <DeveloperAvatar mod={latestMod} />
-                <DeveloperLink mod={latestMod} className="truncate font-medium" />
+            // modlist.org credits developers (several, a team first); the bot names who uploaded the post
+            <div className="flex items-start justify-between gap-3">
+              <dt className="text-muted-foreground">
+                {latestMod.developers ? t("detail.developers") : t("detail.author")}
+              </dt>
+              <dd className="flex min-w-0 flex-col items-end gap-1.5">
+                {getModDevelopers(latestMod).map((dev, index) => (
+                  <span key={dev.user ?? index} className="flex min-w-0 items-center gap-1.5">
+                    <DeveloperAvatar mod={dev} />
+                    <DeveloperLink mod={dev} className="truncate font-medium" />
+                  </span>
+                ))}
               </dd>
             </div>
           )}
