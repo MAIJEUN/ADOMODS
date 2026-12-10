@@ -5,7 +5,7 @@ import useSWRImmutable from "swr/immutable"
 import { Button } from "@/components/ui/button"
 import { Languages, Loader2 } from "lucide-react"
 import { needsTranslation } from "@/lib/language"
-import type { Mod } from "@/lib/mods"
+import { getModKey, isDiscordMod, type Mod } from "@/lib/mods"
 import { useT } from "@/lib/use-lang"
 
 // Inlined at build time from whether ANTHROPIC_API_KEY is set (next.config.mjs)
@@ -25,6 +25,8 @@ export interface DescriptionTranslation {
   active: boolean
   loading: boolean
   failed: boolean
+  // The text is modlist.org's own translation rather than a machine translation
+  official: boolean
   toggle: () => void
 }
 
@@ -32,23 +34,27 @@ export function useDescriptionTranslation(mod: Mod): DescriptionTranslation {
   const { lang } = useT()
   const description = mod.description ?? ""
   // v changes when the API starts answering differently, so CDN-cached answers aren't reused
-  const key = `/api/translate?${new URLSearchParams({ name: mod.name, version: mod.version ?? "", lang, v: "4" })}`
-  // Switched on for one mod, version and language; picking another one shows its original text again
-  const [activeKey, setActiveKey] = useState<string | null>(null)
-  const active = activeKey === key
-  const available = TRANSLATION_ENABLED && !!description && needsTranslation(description, lang)
+  const key = `/api/translate?${new URLSearchParams({ name: getModKey(mod), version: mod.version ?? "", lang, v: "4" })}`
+  // Mods only on modlist.org may come with the uploader's own translation, shown right away
+  const official = isDiscordMod(mod) ? undefined : mod.modlist?.translations?.[lang]?.description
+  // Switched on (or, for an official translation, off) for one mod, version and language; picking another
+  // one shows its default text again
+  const [toggledKey, setToggledKey] = useState<string | null>(null)
+  const active = official ? toggledKey !== key : toggledKey === key
+  const available = !!official || (TRANSLATION_ENABLED && !!description && needsTranslation(description, lang))
 
-  const { data, error, isLoading } = useSWRImmutable(available && active ? key : null, fetcher, {
+  const { data, error, isLoading } = useSWRImmutable(available && active && !official ? key : null, fetcher, {
     shouldRetryOnError: false,
   })
 
   return {
     available,
-    text: active ? (data ?? null) : null,
+    text: active ? (official ?? data ?? null) : null,
     active,
-    loading: active && isLoading,
-    failed: active && !!error,
-    toggle: () => setActiveKey(active ? null : key),
+    loading: active && !official && isLoading,
+    failed: active && !official && !!error,
+    official: !!official,
+    toggle: () => setToggledKey(toggledKey === key ? null : key),
   }
 }
 
@@ -86,7 +92,7 @@ export function TranslationNotice({ translation }: { translation: DescriptionTra
   if (!translation.text) return null
   return (
     <p role="status" className="mb-3 text-xs text-muted-foreground">
-      {t("detail.translatedNotice")}
+      {translation.official ? t("detail.officialTranslation") : t("detail.translatedNotice")}
     </p>
   )
 }

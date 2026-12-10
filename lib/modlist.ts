@@ -1,0 +1,298 @@
+import type { Lang } from "@/lib/i18n"
+import type { Mod, ModVersion } from "@/lib/mods"
+
+// modlist.org (https://github.com/modlist-org/modlist-org): a second mod listing next to the ADOFAI.gg Discord
+// bot. Its public API is the one the site itself uses; listed here with the modlist.org team's permission.
+export const MODLIST_URL = "https://modlist.org"
+const LIST_URL = `${MODLIST_URL}/api/mods?game=adofai&limit=100&sortBy=updated`
+// The API allows 100 per page; ADOFAI has ~20 mods, so this is plenty of headroom
+const MAX_PAGES = 5
+
+// Which bot entry a modlist.org mod is, by slug, where name matching gets it wrong: a bot mod name, or null
+// for a modlist.org mod that only shares its name with a bot entry (see findBotMatch)
+const MODLIST_MATCHES: Record<string, string | null> = {}
+
+// Only the fields used here
+interface ModlistUser {
+  _id: string
+  username?: string
+  globalName?: string | null
+  avatar?: string | null
+}
+
+interface ModlistVersion {
+  _id: string
+  branchId?: string | null
+  version: string
+  changelog?: string
+  createdAt?: string
+  isApproved?: boolean
+  files?: { index: number; loader?: string; platform?: string; gameVersion?: string }[]
+}
+
+export interface ModlistMod {
+  _id: string
+  name: string
+  slug: string
+  summary?: string
+  description?: string
+  translations?: Record<string, { summary?: string; description?: string }>
+  games?: string[]
+  // A user object for personal mods; the API leaves it null for organization mods
+  authorId?: ModlistUser | string | null
+  organization?: { _id: string; name: string; slug: string; logo?: string } | null
+  logo?: string
+  sourceUrl?: string
+  communityUrl?: string
+  isApproved?: boolean
+  defaultBranchId?: string | null
+  versions?: ModlistVersion[]
+  latestVersion?: ModlistVersion | null
+}
+
+// modlist.org's locales by site language
+const LOCALES: Partial<Record<Lang, string>> = { ko: "ko-KR", en: "en-US", zh: "zh-CN" }
+
+export const modlistPageUrl = (slug: string) => `${MODLIST_URL}/mods/${encodeURIComponent(slug)}`
+export const modlistTeamUrl = (slug: string) => `${MODLIST_URL}/orgs/${encodeURIComponent(slug)}`
+
+// The mod's slug when the link is its modlist.org page or download link
+export function parseModlistSlug(url: URL): string | null {
+  if (url.hostname !== "modlist.org" && url.hostname !== "www.modlist.org") return null
+  const match = /^\/(?:api\/)?mods\/([\w.-]+)(?:\/download)?\/?$/.exec(url.pathname)
+  return match ? match[1].toLowerCase() : null
+}
+
+const absolute = (path?: string) => {
+  if (!path) return undefined
+  if (/^https:\/\//.test(path)) return path
+  return path.startsWith("/") ? `${MODLIST_URL}${path}` : undefined
+}
+
+const timestamp = (date?: string) => {
+  const time = date ? Date.parse(date) : NaN
+  return Number.isNaN(time) ? undefined : time
+}
+
+const discordIdOf = (avatar?: string | null) => /\/avatars\/(\d{15,21})\//.exec(avatar ?? "")?.[1]
+
+async function fetchPage(page: number): Promise<{ mods: ModlistMod[]; totalPages: number }> {
+  const response = await fetch(`${LIST_URL}&page=${page}`, {
+    headers: { Accept: "application/json" },
+    // Same hourly cache as the bot's list (lib/mods.ts)
+    next: { revalidate: 3600 },
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!response.ok) throw new Error(`modlist.org returned ${response.status}`)
+  const data = (await response.json()) as { mods?: ModlistMod[]; pagination?: { totalPages?: number } }
+  return { mods: Array.isArray(data.mods) ? data.mods : [], totalPages: data.pagination?.totalPages ?? 1 }
+}
+
+export async function fetchModlistMods(): Promise<ModlistMod[]> {
+  const first = await fetchPage(1)
+  const mods = [...first.mods]
+  for (let page = 2; page <= Math.min(first.totalPages, MAX_PAGES); page++) mods.push(...(await fetchPage(page)).mods)
+  return mods.filter((mod) => mod.isApproved !== false && mod.slug && mod.name && (mod.games ?? []).includes("adofai"))
+}
+
+// Versions of the default branch, newest first. Beta branches are left out: their versions would pass the
+// stable release as "latest". A mod with nothing on its default branch gets every version (as modlist.org
+// itself shows it).
+function stableVersions(mod: ModlistMod): ModlistVersion[] {
+  const branch = mod.defaultBranchId
+  const approved = (mod.versions ?? [])
+    .filter((v) => v.version && v.isApproved !== false)
+    .sort((a, b) => (timestamp(b.createdAt) ?? 0) - (timestamp(a.createdAt) ?? 0))
+  const stable = approved.filter((v) => !branch || !v.branchId || v.branchId === branch)
+  return stable.length > 0 ? stable : approved
+}
+
+// The modlist.org side of a mod, kept on the entry for the detail page
+function toInfo(mod: ModlistMod, latest: ModlistVersion | undefined): NonNullable<Mod["modlist"]> {
+  const translations: NonNullable<Mod["modlist"]>["translations"] = {}
+  for (const [lang, locale] of Object.entries(LOCALES) as [Lang, string][]) {
+    const entry = mod.translations?.[locale]
+    if (entry?.summary || entry?.description) translations[lang] = { summary: entry.summary, description: entry.description }
+  }
+  return {
+    slug: mod.slug,
+    version: latest?.version,
+    uploadedTimestamp: timestamp(latest?.createdAt),
+    summary: mod.summary || undefined,
+    translations: Object.keys(translations).length > 0 ? translations : undefined,
+    changelog: latest?.changelog?.trim() || undefined,
+    logo: absolute(mod.logo),
+    sourceUrl: mod.sourceUrl || undefined,
+    communityUrl: mod.communityUrl || undefined,
+    team: mod.organization ? { name: mod.organization.name, slug: mod.organization.slug } : undefined,
+  }
+}
+
+const toVersions = (versions: ModlistVersion[]): ModVersion[] =>
+  versions.map((v) => ({ version: v.version, uploadedTimestamp: timestamp(v.createdAt), source: "modlist" as const }))
+
+// A modlist.org mod as a list entry of its own (no bot entry to merge into)
+export function modlistToMod(mod: ModlistMod): Mod | null {
+  const versions = stableVersions(mod)
+  const latest = versions[0]
+  if (!latest) return null
+
+  const author = typeof mod.authorId === "object" ? mod.authorId : null
+  const team = mod.organization
+  const discordId = discordIdOf(author?.avatar)
+  return {
+    _id: `modlist:${mod._id}`,
+    id: `modlist:${mod._id}`,
+    name: mod.name,
+    description: mod.description?.trim() || mod.summary || undefined,
+    version: latest.version,
+    uploadedTimestamp: timestamp(latest.createdAt),
+    download: modlistPageUrl(mod.slug),
+    // Teams get their own developer page (`team:` keeps them apart from Discord user IDs); people are matched
+    // to their Discord account where the avatar link gives it away, so their bot uploads share the page
+    user: team ? `team:${team.slug}` : (discordId ?? (author ? `modlist:${author._id}` : undefined)),
+    cachedUsername: team?.name ?? author?.username ?? undefined,
+    cachedAvatar: team ? absolute(team.logo) : (author?.avatar ?? undefined),
+    isTeam: !!team || undefined,
+    versions: toVersions(versions),
+    sources: ["modlist"],
+    modlist: toInfo(mod, latest),
+  }
+}
+
+// Compares names without emoji, case, spaces or punctuation ("<:icon:1> Just Enough Accuracy" = "JustEnoughAccuracy")
+const nameKey = (name?: string) =>
+  (name ?? "")
+    .replace(/<a?:\w+:\d+>/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "")
+
+function linkedSlug(mod: Mod) {
+  for (const link of [mod.parsedDownload, mod.download]) {
+    try {
+      const slug = link ? parseModlistSlug(new URL(link)) : null
+      if (slug) return slug
+    } catch {
+      // Not a URL
+    }
+  }
+  return null
+}
+
+// The bot entry a modlist.org mod is: one whose download link is its modlist.org page, or one with the same
+// name, unless a personal modlist.org mod's Discord account isn't the bot uploader's (two mods that happen to
+// share a name)
+function findBotMatch(mod: ModlistMod, bySlug: Map<string, Mod>, byName: Map<string, Mod>): Mod | undefined {
+  if (mod.slug in MODLIST_MATCHES) {
+    const name = MODLIST_MATCHES[mod.slug]
+    return name === null ? undefined : byName.get(nameKey(name))
+  }
+  const linked = bySlug.get(mod.slug.toLowerCase())
+  if (linked) return linked
+  const named = byName.get(nameKey(mod.name))
+  if (!named) return undefined
+  const author = typeof mod.authorId === "object" ? mod.authorId : null
+  const discordId = mod.organization ? undefined : discordIdOf(author?.avatar)
+  if (discordId && named.user && /^\d+$/.test(named.user) && named.user !== discordId) return undefined
+  return named
+}
+
+// One list from both sources. A mod on both is one entry: the bot entry (its page address, uploader and
+// description stay), with modlist.org's versions added and, when modlist.org has the newer upload, its
+// version, date and download.
+export function mergeModlist(botMods: Mod[], modlistMods: ModlistMod[], isListed: (mod: Mod) => boolean): Mod[] {
+  const merged = botMods.map((mod) => ({ ...mod, sources: ["discord" as const] }) satisfies Mod)
+  // Listed entries first, so a hidden duplicate never wins
+  const ordered = [...merged.filter(isListed), ...merged.filter((mod) => !isListed(mod))]
+  const bySlug = new Map<string, Mod>()
+  const byName = new Map<string, Mod>()
+  for (const mod of ordered) {
+    const slug = linkedSlug(mod)
+    if (slug && !bySlug.has(slug)) bySlug.set(slug, mod)
+    const key = nameKey(mod.name)
+    if (key && !byName.has(key)) byName.set(key, mod)
+  }
+
+  const taken = new Set(botMods.map((mod) => mod.name))
+  const added: Mod[] = []
+  for (const source of modlistMods) {
+    const match = findBotMatch(source, bySlug, byName)
+    if (!match || match.modlist) {
+      const mod = modlistToMod(source)
+      if (!mod) continue
+      // Same name as a different bot mod: the page needs its own address
+      if (taken.has(mod.name)) mod.key = `${mod.name} (modlist)`
+      taken.add(mod.key ?? mod.name)
+      added.push(mod)
+      continue
+    }
+
+    const versions = stableVersions(source)
+    const latest = versions[0]
+    if (!latest) continue
+    const info = toInfo(source, latest)
+    match.sources = ["discord", "modlist"]
+    match.modlist = info
+    match.versions = toVersions(versions)
+    if ((info.uploadedTimestamp ?? 0) > (match.uploadedTimestamp ?? 0)) {
+      match.version = latest.version
+      match.uploadedTimestamp = info.uploadedTimestamp
+      match.download = modlistPageUrl(source.slug)
+      match.parsedDownload = undefined
+    }
+  }
+  return [...merged, ...added]
+}
+
+// Server: one version's changelog, for versions older than the one carried on the list entry
+export async function fetchModlistChangelog(slug: string, version: string): Promise<string | null> {
+  const response = await fetch(`${MODLIST_URL}/api/mods/${encodeURIComponent(slug)}`, {
+    headers: { Accept: "application/json" },
+    next: { revalidate: 3600 },
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(`modlist.org returned ${response.status}`)
+  const data = (await response.json()) as { mod?: ModlistMod }
+  return data.mod?.versions?.find((v) => v.version === version)?.changelog?.trim() || null
+}
+
+const LOADER_NAMES: Record<string, string> = { melonloader: "MelonLoader", umm: "UMM", bepinex: "BepInEx" }
+const PLATFORM_NAMES: Record<string, string> = { windows: "Windows", macos: "macOS", linux: "Linux" }
+
+// Server: the files of a version (the latest stable one by default) as download links. Each link goes
+// through modlist.org, which counts the download and redirects to the file.
+export async function resolveModlistDownload(slug: string, version?: string) {
+  const sourceUrl = modlistPageUrl(slug)
+  const response = await fetch(`${MODLIST_URL}/api/mods/${encodeURIComponent(slug)}`, {
+    headers: { Accept: "application/json" },
+    next: { revalidate: 600 },
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (response.status === 404) return { files: [], sourceUrl, note: "noLink" as const }
+  if (!response.ok) throw new Error(`modlist.org returned ${response.status}`)
+  const data = (await response.json()) as { mod?: ModlistMod; latestVersion?: ModlistVersion | null }
+  const mod = data.mod
+  const target =
+    (version && mod ? stableVersions(mod).find((v) => v.version === version) ?? mod.versions?.find((v) => v.version === version) : null) ??
+    data.latestVersion ??
+    (mod ? stableVersions(mod)[0] : undefined)
+  if (!mod || !target) return { files: [], sourceUrl, note: "noLink" as const }
+
+  const files = (target.files ?? []).map((file) => {
+    const query = new URLSearchParams({ version: target.version, file: String(file.index) })
+    if (target.branchId) query.set("branch", target.branchId)
+    const label = [
+      file.loader && (LOADER_NAMES[file.loader] ?? file.loader),
+      file.platform && (PLATFORM_NAMES[file.platform] ?? file.platform),
+      file.gameVersion && `ADOFAI ${file.gameVersion}`,
+    ]
+      .filter(Boolean)
+      .join(" · ")
+    return {
+      name: label || `${mod.name} ${target.version}`,
+      url: `${MODLIST_URL}/api/mods/${encodeURIComponent(mod.slug)}/download?${query}`,
+    }
+  })
+  return { files, title: `${mod.name} ${target.version}`, sourceUrl, note: files.length === 0 ? ("noLink" as const) : undefined }
+}

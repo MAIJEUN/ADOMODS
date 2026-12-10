@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { LANGS, type Lang } from "@/lib/i18n"
-import { fetchModVersionFromUpstream } from "@/lib/mods"
+import { fetchModVersionFromUpstream, findModByKey, getModsSafe, isDiscordMod, type Mod } from "@/lib/mods"
 import {
   isTranslationConfigured,
   MAX_TRANSLATION_CHARS,
@@ -58,12 +58,17 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    // `name` is the page key; mods only on modlist.org have one description for every version
+    const listed = findModByKey(await getModsSafe(), name)
+    let mod: Mod | null = listed && !isDiscordMod(listed) ? listed : null
     // The latest version may only be served at mods/{name}/, so fall back to it when the version matches
-    let mod = version ? await fetchModVersionFromUpstream(name, version) : null
+    if (!mod && version) mod = await fetchModVersionFromUpstream(name, version)
     if (!mod) {
       const latest = await fetchModVersionFromUpstream(name)
       if (!version || latest?.version === version) mod = latest
     }
+    // A merged mod whose newest version is from modlist.org shows the bot's latest description
+    if (!mod && listed && listed.version === version) mod = listed
     const description = mod?.description?.trim()
     if (!description) return NextResponse.json({ error: "Description not found" }, { status: 404 })
     if (description.length > MAX_TRANSLATION_CHARS) {

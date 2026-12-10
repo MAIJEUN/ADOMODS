@@ -15,6 +15,8 @@ import {
   getDownloadUrl,
   getModHref,
   getModId,
+  getModSummary,
+  isModlistMod,
   isUploadedWithin,
   NEW_MOD_DAYS,
   normalizeMods,
@@ -100,8 +102,9 @@ export const ModCard = memo(function ModCard({
   // Above-the-fold cards load their thumbnail immediately
   eager?: boolean
 }) {
-  const { t, locale } = useT()
+  const { t, locale, lang } = useT()
   const isNew = isUploadedWithin(mod, NEW_MOD_DAYS)
+  const summary = getModSummary(mod, lang)
   // Expired/deleted thumbnails are dropped instead of showing a broken image
   const thumbnail = useImageFallback()
 
@@ -154,10 +157,10 @@ export const ModCard = memo(function ModCard({
             {t("card.new")}
           </Badge>
         )}
-        {mod.category && (
-          <Badge variant="outline" className="shrink-0">
-            {mod.category}
-          </Badge>
+        {isModlistMod(mod) && (
+          <span className="hidden shrink-0 text-[11px] text-muted-foreground sm:inline" title={t("source.fromModlist")}>
+            modlist.org
+          </span>
         )}
         <FavoriteButton mod={mod} className="-my-1 -mr-2 ml-auto h-8 w-8 shrink-0" />
       </div>
@@ -165,7 +168,7 @@ export const ModCard = memo(function ModCard({
       {/* The clamp sits in its own box: stretched by flex-1, it would let a third line show */}
       <div className="min-h-10 flex-1">
         <div data-slot="card-description" className="line-clamp-2 text-sm text-muted-foreground">
-          {mod.description && <DescriptionPreview description={mod.description} />}
+          {summary ? summary : mod.description && <DescriptionPreview description={mod.description} />}
         </div>
       </div>
 

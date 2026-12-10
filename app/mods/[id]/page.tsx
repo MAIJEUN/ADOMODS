@@ -3,7 +3,7 @@ import { notFound, permanentRedirect } from "next/navigation"
 import ModPage from "@/components/mod-page"
 import { stripDiscordEmoji } from "@/lib/discord-markdown"
 import { proxyImage } from "@/lib/image-proxy"
-import { findModByKey, getDownloadUrl, getModHref, getModsSafe, type Mod } from "@/lib/mods"
+import { findModByKey, getDownloadUrl, getModHref, getModKey, getModsSafe, type Mod } from "@/lib/mods"
 import { siteUrl } from "@/lib/site"
 import { getMentionedUploaderNames } from "@/lib/mentions"
 
@@ -47,7 +47,8 @@ const toPlainText = (markdown: string) =>
 // Through the image proxy: Discord attachment links expire, so a crawled or embedded link would break
 const getModImage = (mod: Mod) => {
   const src = mod.thumbnail || mod.imageURL
-  return src ? proxyImage(src) : undefined
+  if (src) return proxyImage(src)
+  return mod.modlist?.logo || undefined
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -129,7 +130,7 @@ export default async function ModRoute({ params }: Props) {
   // An empty list means the API failed; let the client retry instead of a hard 404
   if (mods.length > 0 && !mod) notFound()
   // Links from before mod pages were addressed by name
-  if (mod && mod.name !== key) permanentRedirect(getModHref(mod))
+  if (mod && getModKey(mod) !== key) permanentRedirect(getModHref(mod))
   return (
     <>
       {mod && !mod.hideFromSearch && <ModJsonLd mod={mod} />}

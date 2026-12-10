@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { usePathname } from "next/navigation"
+import useSWRImmutable from "swr/immutable"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Check, ChevronRight, ExternalLink, Github, Link2, Loader2, MessageSquare } from "lucide-react"
+import { Check, ChevronRight, ExternalLink, Github, Globe, Link2, Loader2, MessageSquare, Users } from "lucide-react"
 import { stripDiscordEmoji } from "@/lib/discord-markdown"
 import { findModByKey, formatDate, getDiscordMessageUrl, getDownloadUrl, getModHref, type Mod } from "@/lib/mods"
+import { modlistPageUrl } from "@/lib/modlist"
+import { safeExternalUrl } from "@/lib/image-proxy"
 import { getSourceRepos, type SourceRepo } from "@/lib/source-repo"
 import { useT } from "@/lib/use-lang"
 import { DownloadButton } from "@/components/download-button"
@@ -41,6 +44,8 @@ function ModDetailMain({ mod, versionState }: { mod: Mod; versionState: ModVersi
         </>
       )}
 
+      <ModChangelog mod={mod} />
+
       {mod.imageURL && (
         <div className="mt-6">
           <ImageWithFallback
@@ -52,6 +57,56 @@ function ModDetailMain({ mod, versionState }: { mod: Mod; versionState: ModVersi
         </div>
       )}
     </div>
+  )
+}
+
+const fetchChangelog = async (url: string): Promise<string | null> => {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`Failed to load changelog (${res.status})`)
+  return (await res.json()).changelog ?? null
+}
+
+// What changed in the shown version, for versions published on modlist.org. The latest one comes with the
+// list; older ones are fetched when picked.
+function ModChangelog({ mod }: { mod: Mod }) {
+  const { t } = useT()
+  const info = mod.modlist
+  const isModlistVersion = !!info && !!mod.versions?.some((v) => v.source === "modlist" && v.version === mod.version)
+  const inline = isModlistVersion && info.version === mod.version ? info.changelog : undefined
+  const { data } = useSWRImmutable(
+    isModlistVersion && info.version !== mod.version
+      ? `/api/mod-version?${new URLSearchParams({ modlist: info.slug, version: mod.version ?? "" })}`
+      : null,
+    fetchChangelog,
+    { shouldRetryOnError: false },
+  )
+  const changelog = inline ?? data
+  if (!changelog) return null
+
+  return (
+    <section className="mt-8 border-t border-border pt-6">
+      <h2 className="mb-3 flex items-center gap-2 text-sm font-medium text-muted-foreground">
+        {t("detail.changelog")}
+        <Badge variant="outline">{mod.version}</Badge>
+      </h2>
+      <ModDescription description={changelog} />
+    </section>
+  )
+}
+
+// The mod's icon from modlist.org, next to its name
+export function ModLogo({ mod, className }: { mod: Mod; className?: string }) {
+  const [failed, setFailed] = useState(false)
+  const src = safeExternalUrl(mod.modlist?.logo)
+  if (!src || failed) return null
+  return (
+    <img
+      src={src}
+      alt=""
+      decoding="async"
+      onError={() => setFailed(true)}
+      className={`shrink-0 rounded-lg border border-border bg-muted object-cover ${className ?? ""}`}
+    />
   )
 }
 
@@ -199,6 +254,8 @@ function ModDetailMeta({ latestMod, mod }: { latestMod: Mod; mod: Mod }) {
   const { t, locale } = useT()
   const discordUrl = getDiscordMessageUrl(mod)
   const sourceRepos = getSourceRepos(mod)
+  const modlistUrl = latestMod.modlist ? modlistPageUrl(latestMod.modlist.slug) : null
+  const communityUrl = safeExternalUrl(latestMod.modlist?.communityUrl)
 
   return (
     <div className="space-y-6">
@@ -231,12 +288,16 @@ function ModDetailMeta({ latestMod, mod }: { latestMod: Mod; mod: Mod }) {
         </dl>
       </SidebarSection>
 
-      {(sourceRepos.length > 0 || discordUrl) && (
+      {(sourceRepos.length > 0 || discordUrl || modlistUrl) && (
         <SidebarSection title={t("detail.links")}>
           <div className="-mx-2">
             {sourceRepos.length > 0 && <SourceLink repos={sourceRepos} />}
+            {modlistUrl && <ExternalRow href={modlistUrl} icon={<Globe className="h-4 w-4" />} label={t("detail.modlist")} />}
             {discordUrl && (
               <ExternalRow href={discordUrl} icon={<MessageSquare className="h-4 w-4" />} label={t("detail.discord")} />
+            )}
+            {communityUrl && (
+              <ExternalRow href={communityUrl} icon={<Users className="h-4 w-4" />} label={t("detail.community")} />
             )}
           </div>
         </SidebarSection>
@@ -293,8 +354,11 @@ function ModDetailDialogContent({ mod }: { mod: Mod }) {
   return (
     <DialogContent className="flex max-h-[90vh] w-[95vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-6xl">
       <DialogHeader className="flex-shrink-0 border-b border-border px-6 py-4 pr-12 text-left">
-        <DialogTitle className="text-2xl">
-          <DiscordText text={mod.name} />
+        <DialogTitle className="flex items-center gap-3 text-2xl">
+          <ModLogo mod={mod} className="h-8 w-8" />
+          <span className="min-w-0">
+            <DiscordText text={mod.name} />
+          </span>
         </DialogTitle>
         <DialogDescription className="sr-only">{t("detail.subtitle")}</DialogDescription>
       </DialogHeader>

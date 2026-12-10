@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ChevronDown, Search, Star, X } from "lucide-react"
 import { matchesQuery, toChosungKey } from "@/lib/hangul"
-import type { Developer } from "@/lib/mods"
+import type { Developer, ModSource } from "@/lib/mods"
 import { useT } from "@/lib/use-lang"
 import { DeveloperAvatar } from "@/components/developer"
 
@@ -20,10 +20,17 @@ export interface FilterState {
   // Developer IDs (see getDeveloperId)
   developers?: string[]
   favoritesOnly?: boolean
+  // Only mods listed on this source (a mod on both counts for either)
+  source?: ModSource
 }
 
+export const MOD_SOURCES: readonly ModSource[] = ["discord", "modlist"]
+
 export const countActiveFilters = (filters: FilterState) =>
-  (filters.developers?.length ?? 0) + (filters.favoritesOnly ? 1 : 0)
+  (filters.developers?.length ?? 0) + (filters.favoritesOnly ? 1 : 0) + (filters.source ? 1 : 0)
+
+const pressedClass = "border-foreground/40 bg-accent text-foreground hover:bg-accent"
+const unpressedClass = "bg-transparent dark:bg-transparent [&_svg]:text-muted-foreground"
 
 // On/off filter shown as a button; aria-pressed tells assistive tech whether it's on
 function ToggleChip({
@@ -43,11 +50,7 @@ function ToggleChip({
       variant="outline"
       aria-pressed={pressed}
       onClick={onToggle}
-      className={
-        pressed
-          ? "border-foreground/40 bg-accent text-foreground hover:bg-accent"
-          : "bg-transparent dark:bg-transparent [&_svg]:text-muted-foreground"
-      }
+      className={pressed ? pressedClass : unpressedClass}
     >
       {icon}
       {children}
@@ -87,11 +90,7 @@ function DeveloperPicker({
         <Button
           type="button"
           variant="outline"
-          className={
-            pressed
-              ? "border-foreground/40 bg-accent text-foreground hover:bg-accent"
-              : "bg-transparent dark:bg-transparent [&_svg]:text-muted-foreground"
-          }
+          className={pressed ? pressedClass : unpressedClass}
         >
           {pressed ? t("list.developersSelected", { n: selected.length }) : t("list.developer")}
           <ChevronDown className="opacity-60" />
@@ -175,6 +174,9 @@ export function ModFilters({
   const setDevelopers = (ids: string[]) =>
     onFiltersChange((prev) => ({ ...prev, developers: ids.length > 0 ? ids : undefined }))
 
+  const setSource = (value: string) =>
+    onFiltersChange((prev) => ({ ...prev, source: MOD_SOURCES.includes(value as ModSource) ? (value as ModSource) : undefined }))
+
   const toggleDeveloper = (id: string) =>
     setDevelopers(selectedDevelopers.includes(id) ? selectedDevelopers.filter((d) => d !== id) : [...selectedDevelopers, id])
 
@@ -235,6 +237,19 @@ export function ModFilters({
             {t("list.favorites")}
             {favoritesCount > 0 && <span className="text-xs text-muted-foreground">{favoritesCount}</span>}
           </ToggleChip>
+          <Select value={filters.source ?? "all"} onValueChange={setSource}>
+            <SelectTrigger
+              aria-label={t("source.label")}
+              className={`w-auto gap-2 shadow-xs ${filters.source ? pressedClass : unpressedClass}`}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t("source.all")}</SelectItem>
+              <SelectItem value="discord">{t("source.discord")}</SelectItem>
+              <SelectItem value="modlist">modlist.org</SelectItem>
+            </SelectContent>
+          </Select>
           <DeveloperPicker
             developers={developers}
             selected={selectedDevelopers}
