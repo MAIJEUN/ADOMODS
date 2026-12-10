@@ -58,8 +58,10 @@ export interface ModlistInfo {
   sourceUrl?: string
   communityUrl?: string
   team?: { name: string; slug: string }
-  // Branch of `version` (versions of other branches are picked on the detail page)
+  // Branch of the current version (the newest upload on any branch, or the default one when the bot's
+  // upload is newer); the default branch is where the bot's versions go
   branch?: string
+  defaultBranch?: string
   // Branches with published versions, when there's more than one
   branches?: { id: string; name: string; beta?: boolean }[]
 }
