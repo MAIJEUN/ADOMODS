@@ -138,6 +138,11 @@ const ko = {
   "dev.team": "팀",
   "dev.modlistTeam": "modlist.org 팀 페이지",
   "footer.dataModlist": "모드 데이터 출처 (modlist.org)",
+  "md.alertNote": "참고",
+  "md.alertTip": "팁",
+  "md.alertImportant": "중요",
+  "md.alertWarning": "경고",
+  "md.alertCaution": "주의",
 }
 
 type Key = keyof typeof ko
@@ -270,6 +275,11 @@ const en: Record<Key, string> = {
   "dev.team": "Team",
   "dev.modlistTeam": "Team page on modlist.org",
   "footer.dataModlist": "Mod data source (modlist.org)",
+  "md.alertNote": "Note",
+  "md.alertTip": "Tip",
+  "md.alertImportant": "Important",
+  "md.alertWarning": "Warning",
+  "md.alertCaution": "Caution",
 }
 
 const zh: Record<Key, string> = {
@@ -400,6 +410,11 @@ const zh: Record<Key, string> = {
   "dev.team": "团队",
   "dev.modlistTeam": "modlist.org 团队页面",
   "footer.dataModlist": "模组数据来源（modlist.org）",
+  "md.alertNote": "注意",
+  "md.alertTip": "提示",
+  "md.alertImportant": "重要",
+  "md.alertWarning": "警告",
+  "md.alertCaution": "小心",
 }
 
 const ja: Record<Key, string> = {
@@ -529,6 +544,11 @@ const ja: Record<Key, string> = {
   "dev.team": "チーム",
   "dev.modlistTeam": "modlist.org のチームページ",
   "footer.dataModlist": "MODデータの出典（modlist.org）",
+  "md.alertNote": "注記",
+  "md.alertTip": "ヒント",
+  "md.alertImportant": "重要",
+  "md.alertWarning": "警告",
+  "md.alertCaution": "注意",
 }
 
 const fr: Record<Key, string> = {
@@ -658,6 +678,11 @@ const fr: Record<Key, string> = {
   "dev.team": "Équipe",
   "dev.modlistTeam": "Page de l’équipe sur modlist.org",
   "footer.dataModlist": "Source des données (modlist.org)",
+  "md.alertNote": "Remarque",
+  "md.alertTip": "Astuce",
+  "md.alertImportant": "Important",
+  "md.alertWarning": "Avertissement",
+  "md.alertCaution": "Attention",
 }
 
 export type TranslationKey = Key
