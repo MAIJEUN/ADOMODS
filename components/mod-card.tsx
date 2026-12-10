@@ -24,7 +24,7 @@ import {
 } from "@/lib/mods"
 import { useT } from "@/lib/use-lang"
 import { DownloadButton } from "@/components/download-button"
-import { DeveloperAvatar, DeveloperLink } from "@/components/developer"
+import { DeveloperSummary } from "@/components/developer"
 import { DescriptionPreview, DiscordText } from "@/components/mod-markdown"
 import { useImageFallback } from "@/components/use-image-fallback"
 
@@ -173,12 +173,7 @@ export const ModCard = memo(function ModCard({
       </div>
 
       <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground">
-        {showDeveloper && mod.cachedUsername && (
-          <>
-            <DeveloperAvatar mod={mod} />
-            <DeveloperLink mod={mod} className="min-w-0 truncate text-foreground" />
-          </>
-        )}
+        {showDeveloper && mod.cachedUsername && <DeveloperSummary mod={mod} className="min-w-0 truncate text-foreground" />}
         {version && (
           <>
             {showDeveloper && mod.cachedUsername && <span aria-hidden className="opacity-50">·</span>}

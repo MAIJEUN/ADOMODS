@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { unstable_cache } from "next/cache"
-import { getModsSafe } from "@/lib/mods"
+import { getModDevelopers, getModsSafe } from "@/lib/mods"
 
 // GET /api/avatar/<Discord user ID> — redirects to the user's current Discord avatar. The avatar hash in
 // the mod data is from when the mod was posted, so it breaks once the user changes their avatar; this
@@ -29,8 +29,8 @@ const getAvatarHash = (id: string) =>
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   if (!/^\d{15,21}$/.test(id) || !process.env.DISCORD_BOT_TOKEN) return notFound()
-  // Only people who uploaded a mod, so this can't be used to look up arbitrary Discord users
-  if (!(await getModsSafe()).some((mod) => mod.user === id)) return notFound()
+  // Only people credited with a mod, so this can't be used to look up arbitrary Discord users
+  if (!(await getModsSafe()).some((mod) => getModDevelopers(mod).some((dev) => dev.user === id))) return notFound()
 
   try {
     const { avatar } = await getAvatarHash(id)

@@ -11,6 +11,7 @@ import { matchesQuery, toChosungKey } from "@/lib/hangul"
 import { countActiveFilters, MOD_SOURCES, ModFilters, SORT_TYPES, type FilterState, type SortType } from "@/components/mod-filters"
 import {
   getDeveloperId,
+  getModDevelopers,
   getDevelopers,
   getModHref,
   getModId,
@@ -190,7 +191,7 @@ export default function ModsList({ initialMods }: { initialMods?: Mod[] }) {
         modsArray.map((mod) => [
           mod,
           {
-            text: [mod.name, mod.description, mod.modlist?.summary, mod.author, mod.cachedUsername]
+            text: [mod.name, mod.description, mod.modlist?.summary, mod.author, ...getModDevelopers(mod).map((dev) => dev.cachedUsername)]
               .filter(Boolean)
               .join("\n")
               .toLowerCase(),
@@ -211,7 +212,11 @@ export default function ModsList({ initialMods }: { initialMods?: Mod[] }) {
     return modsArray
       .filter((mod: Mod) => {
         if (!isListedMod(mod)) return false
-        if (filters.developers?.length && !filters.developers.includes(getDeveloperId(mod) ?? "")) return false
+        if (
+          filters.developers?.length &&
+          !getModDevelopers(mod).some((dev) => filters.developers!.includes(getDeveloperId(dev) ?? ""))
+        )
+          return false
         if (filters.favoritesOnly && !favorites.has(getModId(mod))) return false
         if (filters.source === "discord" && !isDiscordMod(mod)) return false
         if (filters.source === "modlist" && !isModlistMod(mod)) return false
