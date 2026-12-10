@@ -5,7 +5,7 @@ import useSWRImmutable from "swr/immutable"
 import { Button } from "@/components/ui/button"
 import { Languages, Loader2 } from "lucide-react"
 import { needsTranslation } from "@/lib/language"
-import { getModKey, isDiscordMod, type Mod } from "@/lib/mods"
+import { getModKey, showsModlistData, type Mod } from "@/lib/mods"
 import { useT } from "@/lib/use-lang"
 
 // Inlined at build time from whether ANTHROPIC_API_KEY is set (next.config.mjs)
@@ -32,16 +32,30 @@ export interface DescriptionTranslation {
 
 export function useDescriptionTranslation(mod: Mod): DescriptionTranslation {
   const { lang } = useT()
-  const description = mod.description ?? ""
+  // Mods shown with modlist.org's data may come with the uploader's own translation, shown right away
+  const official = showsModlistData(mod) ? mod.modlist?.translations?.[lang]?.description : undefined
+  return useTranslation(mod.description ?? "", { name: getModKey(mod), version: mod.version ?? "" }, official)
+}
+
+// A modlist.org changelog (looked up by the server from the mod, version and branch)
+export function useChangelogTranslation(mod: Mod, changelog: string, branch?: string): DescriptionTranslation {
+  return useTranslation(changelog, {
+    name: getModKey(mod),
+    version: mod.version ?? "",
+    field: "changelog",
+    ...(branch ? { branch } : {}),
+  })
+}
+
+function useTranslation(text: string, params: Record<string, string>, official?: string): DescriptionTranslation {
+  const { lang } = useT()
   // v changes when the API starts answering differently, so CDN-cached answers aren't reused
-  const key = `/api/translate?${new URLSearchParams({ name: getModKey(mod), version: mod.version ?? "", lang, v: "4" })}`
-  // Mods only on modlist.org may come with the uploader's own translation, shown right away
-  const official = isDiscordMod(mod) ? undefined : mod.modlist?.translations?.[lang]?.description
-  // Switched on (or, for an official translation, off) for one mod, version and language; picking another
+  const key = `/api/translate?${new URLSearchParams({ ...params, lang, v: "4" })}`
+  // Switched on (or, for an official translation, off) for one text, version and language; picking another
   // one shows its default text again
   const [toggledKey, setToggledKey] = useState<string | null>(null)
   const active = official ? toggledKey !== key : toggledKey === key
-  const available = !!official || (TRANSLATION_ENABLED && !!description && needsTranslation(description, lang))
+  const available = !!official || (TRANSLATION_ENABLED && !!text && needsTranslation(text, lang))
 
   const { data, error, isLoading } = useSWRImmutable(available && active && !official ? key : null, fetcher, {
     shouldRetryOnError: false,

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Check, ChevronRight, ExternalLink, Github, Globe, Link2, Loader2, MessageSquare, Users } from "lucide-react"
 import { stripDiscordEmoji } from "@/lib/discord-markdown"
-import { findModByKey, formatDate, getDiscordMessageUrl, getDownloadUrl, getModHref, isDiscordMod, type Mod } from "@/lib/mods"
+import { findModByKey, formatDate, getDiscordMessageUrl, getDownloadUrl, getModHref, showsModlistData, type Mod } from "@/lib/mods"
 import { modlistPageUrl } from "@/lib/modlist"
 import { safeExternalUrl } from "@/lib/image-proxy"
 import { getSourceRepos, type SourceRepo } from "@/lib/source-repo"
@@ -17,8 +17,13 @@ import { DownloadButton } from "@/components/download-button"
 import { DeveloperAvatar, DeveloperLink } from "@/components/developer"
 import { DiscordText, GithubMarkdown, ImageWithFallback, ModDescription } from "@/components/mod-markdown"
 import { FavoriteButton } from "@/components/mod-card"
-import { OlderVersionNotice, useModVersion, VersionPicker, type ModVersionState } from "@/components/mod-version"
-import { TranslateButton, TranslationNotice, useDescriptionTranslation } from "@/components/mod-translate"
+import { BranchPicker, OlderVersionNotice, useModVersion, VersionPicker, type ModVersionState } from "@/components/mod-version"
+import {
+  TranslateButton,
+  TranslationNotice,
+  useChangelogTranslation,
+  useDescriptionTranslation,
+} from "@/components/mod-translate"
 
 // Main column: what the mod is (description and reference image)
 function ModDetailMain({ mod, versionState }: { mod: Mod; versionState: ModVersionState }) {
@@ -40,16 +45,16 @@ function ModDetailMain({ mod, versionState }: { mod: Mod; versionState: ModVersi
           <TranslationNotice translation={translation} />
           <div className={translation.loading ? "opacity-60" : undefined}>
             {/* Bot entries are Discord Markdown; mods only on modlist.org are GitHub Markdown */}
-            {isDiscordMod(mod) ? (
-              <ModDescription description={translation.text ?? mod.description} />
-            ) : (
+            {showsModlistData(mod) ? (
               <GithubMarkdown text={translation.text ?? mod.description} repo={mod.modlist?.sourceUrl} />
+            ) : (
+              <ModDescription description={translation.text ?? mod.description} />
             )}
           </div>
         </>
       )}
 
-      <ModChangelog mod={mod} />
+      <ModChangelog mod={mod} versionState={versionState} />
 
       {mod.imageURL && (
         <div className="mt-6">
@@ -71,30 +76,42 @@ const fetchChangelog = async (url: string): Promise<string | null> => {
   return (await res.json()).changelog ?? null
 }
 
-// What changed in the shown version, for versions published on modlist.org. The latest one comes with the
-// list; older ones are fetched when picked.
-function ModChangelog({ mod }: { mod: Mod }) {
-  const { t } = useT()
+// What changed in the shown version, for versions published on modlist.org. The main branch's latest comes
+// with the list; others are fetched when picked.
+function ModChangelog({ mod, versionState }: { mod: Mod; versionState: ModVersionState }) {
   const info = mod.modlist
-  const isModlistVersion = !!info && !!mod.versions?.some((v) => v.source === "modlist" && v.version === mod.version)
-  const inline = isModlistVersion && info.version === mod.version ? info.changelog : undefined
+  const { branch, mainBranch } = versionState
+  const entry = versionState.versions.find((v) => v.version === mod.version)
+  const isModlistVersion = !!info && entry?.source === "modlist"
+  const inline = isModlistVersion && branch === mainBranch && info.version === mod.version ? info.changelog : undefined
   const { data } = useSWRImmutable(
-    isModlistVersion && info.version !== mod.version
-      ? `/api/mod-version?${new URLSearchParams({ modlist: info.slug, version: mod.version ?? "" })}`
+    isModlistVersion && inline === undefined
+      ? `/api/mod-version?${new URLSearchParams({ modlist: info.slug, version: mod.version ?? "", ...(branch ? { branch } : {}) })}`
       : null,
     fetchChangelog,
     { shouldRetryOnError: false },
   )
   const changelog = inline ?? data
   if (!changelog) return null
+  return <ChangelogSection mod={mod} changelog={changelog} branch={branch} />
+}
 
+function ChangelogSection({ mod, changelog, branch }: { mod: Mod; changelog: string; branch?: string }) {
+  const { t } = useT()
+  const translation = useChangelogTranslation(mod, changelog, branch)
   return (
     <section className="mt-8 border-t border-border pt-6">
-      <h2 className="mb-3 flex items-center gap-2 text-sm font-medium text-muted-foreground">
-        {t("detail.changelog")}
-        <Badge variant="outline">{mod.version}</Badge>
-      </h2>
-      <GithubMarkdown text={changelog} repo={info?.sourceUrl} breaks />
+      <div className="mb-3 flex items-center gap-2">
+        <h2 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+          {t("detail.changelog")}
+          <Badge variant="outline">{mod.version}</Badge>
+        </h2>
+        <TranslateButton translation={translation} />
+      </div>
+      <TranslationNotice translation={translation} />
+      <div className={translation.loading ? "opacity-60" : undefined}>
+        <GithubMarkdown text={translation.text ?? changelog} repo={mod.modlist?.sourceUrl} breaks />
+      </div>
     </section>
   )
 }
@@ -171,7 +188,7 @@ function ExternalRow({ href, icon, label }: { href: string; icon: ReactNode; lab
 // Sidebar, top: download and version
 function ModDetailActions({ mod, versionState }: { mod: Mod; versionState: ModVersionState }) {
   const { t } = useT()
-  const hasHistory = versionState.versions.length > 1
+  const hasHistory = versionState.versions.length > 1 || !!versionState.branches
 
   return (
     <div className="space-y-6">
@@ -186,6 +203,7 @@ function ModDetailActions({ mod, versionState }: { mod: Mod; versionState: ModVe
       <SidebarSection title={t("detail.versionTitle")}>
         {hasHistory ? (
           <>
+            <BranchPicker state={versionState} className="w-full" />
             <VersionPicker state={versionState} className="w-full" />
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               {versionState.loading && <Loader2 aria-hidden className="h-3 w-3 animate-spin" />}

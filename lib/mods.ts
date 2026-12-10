@@ -31,6 +31,8 @@ export interface Mod {
   versions?: ModVersion[]
   // Where the entry comes from: the ADOFAI.gg Discord bot, modlist.org, or both (one entry, see lib/modlist.ts)
   sources?: ModSource[]
+  // The source whose data is shown (the one with the newer upload, for a mod on both)
+  primary?: ModSource
   // The modlist.org side of the mod
   modlist?: ModlistInfo
   // The page address (/mods/[key]) when it isn't the name: a modlist.org mod named like a different bot mod
@@ -56,6 +58,10 @@ export interface ModlistInfo {
   sourceUrl?: string
   communityUrl?: string
   team?: { name: string; slug: string }
+  // Branch of `version` (versions of other branches are picked on the detail page)
+  branch?: string
+  // Branches with published versions, when there's more than one
+  branches?: { id: string; name: string; beta?: boolean }[]
 }
 
 export interface ModVersion {
@@ -63,6 +69,8 @@ export interface ModVersion {
   uploadedTimestamp?: number
   // Versions from modlist.org; the others are the bot's
   source?: "modlist"
+  // modlist.org branch ID
+  branch?: string
 }
 
 // Only the fields the UI uses; keeps the API response and the server-rendered page payload small
@@ -169,11 +177,14 @@ export const findModByKey = (mods: Mod[], key: string) =>
 // Entries from the Discord bot (also when merged with modlist.org); older data has no `sources`
 export const isDiscordMod = (mod: Mod) => !mod.sources || mod.sources.includes("discord")
 export const isModlistMod = (mod: Mod) => !!mod.modlist
+// Whose data the entry shows; it decides how the description is written (Discord or GitHub Markdown)
+export const getPrimarySource = (mod: Mod): ModSource => mod.primary ?? (isDiscordMod(mod) ? "discord" : "modlist")
+export const showsModlistData = (mod: Mod) => getPrimarySource(mod) === "modlist"
 
-// Card text for a mod only on modlist.org: its summary, in the reader's language when there's an official
-// translation. Bot entries show their description.
+// Card text for a mod shown with modlist.org's data: its summary, in the reader's language when there's an
+// official translation. Bot entries show their description.
 export const getModSummary = (mod: Mod, lang: Lang) =>
-  isDiscordMod(mod) ? undefined : (mod.modlist?.translations?.[lang]?.summary ?? mod.modlist?.summary)
+  showsModlistData(mod) ? (mod.modlist?.translations?.[lang]?.summary ?? mod.modlist?.summary) : undefined
 
 const DAY_MS = 24 * 60 * 60 * 1000
 export const NEW_MOD_DAYS = 7

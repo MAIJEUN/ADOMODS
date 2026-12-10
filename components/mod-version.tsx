@@ -27,9 +27,18 @@ const fetcher = async (url: string): Promise<Mod> => {
 }
 
 export interface ModVersionState {
+  // Versions of the selected branch, newest first
   versions: ModVersion[]
   selected: string | undefined
   select: (version: string) => void
+  // modlist.org branches, when the mod has more than one, and the one picked (versions of the others are
+  // only listed under their branch)
+  branches?: { id: string; name: string; beta?: boolean }[]
+  branch?: string
+  mainBranch?: string
+  selectBranch: (branch: string) => void
+  // Back to the version the list shows
+  reset: () => void
   // True while showing the latest version (the mod entry itself)
   isLatest: boolean
   // The mod as it was in the selected version
@@ -52,19 +61,31 @@ export function useModVersion(mod: Mod): ModVersionState {
     fetcher,
     { revalidateOnFocus: false },
   )
-  const versions = useMemo(
+  const info = mod.modlist
+  const mainBranch = info?.branch
+  const allVersions = useMemo(
     () => getModVersions({ ...mod, versions: mergeVersions(mod.versions, history?.versions) }),
     [mod, history],
   )
-  const [selection, setSelection] = useState<{ mod: Mod; version: string } | null>(null)
+
   // A selection only applies to the mod it was made for (the dialog is reused across mods)
-  const selected = selection?.mod === mod ? selection.version : mod.version
-  const isLatest = !selected || selected === mod.version
+  const [selection, setSelection] = useState<{ mod: Mod; version?: string; branch?: string } | null>(null)
+  const own = selection?.mod === mod ? selection : null
+  const branch = own?.branch ?? mainBranch
+  // The bot's versions belong with modlist.org's main branch
+  const versions = useMemo(
+    () => allVersions.filter((v) => (v.source === "modlist" ? (v.branch ?? mainBranch) : mainBranch) === branch),
+    [allVersions, mainBranch, branch],
+  )
+  const selected = own?.version ?? (branch === mainBranch ? mod.version : versions[0]?.version)
+  const isLatest = branch === mainBranch && (!selected || selected === mod.version)
   const selectedEntry = versions.find((v) => v.version === selected)
-  const fromModlist = !isLatest && selectedEntry?.source === "modlist" && !!mod.modlist
+  const fromModlist = !isLatest && selectedEntry?.source === "modlist" && !!info
 
   const { data, error, isLoading } = useSWR(
-    isLatest || fromModlist ? null : `/api/mod-version?${new URLSearchParams({ name: mod.name, version: selected! })}`,
+    isLatest || fromModlist || !selected
+      ? null
+      : `/api/mod-version?${new URLSearchParams({ name: mod.name, version: selected })}`,
     fetcher,
     { revalidateOnFocus: false },
   )
@@ -77,26 +98,71 @@ export function useModVersion(mod: Mod): ModVersionState {
         ...mod,
         version: selected,
         uploadedTimestamp: selectedEntry?.uploadedTimestamp,
-        download: modlistPageUrl(mod.modlist!.slug),
+        download: modlistPageUrl(info!.slug, branch !== mainBranch ? branch : undefined),
         parsedDownload: undefined,
       }
     }
     if (!data) return mod
-    const merged: Mod = { ...mod }
+    // A version from the bot: its own description (Discord Markdown) and links
+    const merged: Mod = { ...mod, primary: "discord" }
     for (const key of VERSIONED_FIELDS) (merged as unknown as Record<string, unknown>)[key] = data[key]
     merged.version = selected
     return merged
-  }, [isLatest, fromModlist, data, mod, selected, selectedEntry])
+  }, [isLatest, fromModlist, data, mod, selected, selectedEntry, info, branch, mainBranch])
 
   return {
     versions,
     selected,
-    select: (version) => setSelection({ mod, version }),
+    select: (version) => setSelection({ mod, version, branch }),
+    branches: info?.branches,
+    branch,
+    mainBranch,
+    selectBranch: (next) => setSelection({ mod, branch: next }),
+    reset: () => setSelection(null),
     isLatest,
     shown,
     loading: !isLatest && !fromModlist && isLoading,
     failed: !isLatest && !fromModlist && !!error,
   }
+}
+
+// modlist.org branch (e.g. main / beta) as a row of buttons, scrolling sideways when they don't fit;
+// switching shows that branch's newest version
+export function BranchPicker({ state, className }: { state: ModVersionState; className?: string }) {
+  const { t } = useT()
+  if (!state.branches) return null
+  return (
+    <div
+      role="radiogroup"
+      aria-label={t("detail.branchPick")}
+      className={`-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:thin] ${className ?? ""}`}
+    >
+      {state.branches.map((b) => {
+        const active = b.id === state.branch
+        return (
+          <button
+            key={b.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => !active && state.selectBranch(b.id)}
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              active
+                ? "border-primary bg-primary text-primary-foreground"
+                : "bg-transparent text-foreground hover:bg-accent"
+            }`}
+          >
+            <span className="font-medium">{b.name}</span>
+            {b.beta && (
+              <span className={`text-xs ${active ? "text-primary-foreground/70" : "text-muted-foreground"}`}>
+                {t("detail.branchBeta")}
+              </span>
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
 export function VersionPicker({ state, className }: { state: ModVersionState; className?: string }) {
@@ -135,10 +201,17 @@ export function OlderVersionNotice({ state }: { state: ModVersionState }) {
     <div role="status" className="space-y-2 rounded-md border border-border bg-muted/50 p-3 text-sm">
       <p className="flex items-start gap-2">
         <History aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-        {state.failed ? t("detail.versionLoadError") : t("detail.olderVersionNotice", { v: state.selected ?? "" })}
+        {state.failed
+          ? t("detail.versionLoadError")
+          : state.branch !== state.mainBranch
+            ? t("detail.otherBranchNotice", {
+                b: state.branches?.find((b) => b.id === state.branch)?.name ?? "",
+                v: state.selected ?? "",
+              })
+            : t("detail.olderVersionNotice", { v: state.selected ?? "" })}
       </p>
       {latest && (
-        <Button variant="outline" size="sm" className="w-full" onClick={() => state.select(latest)}>
+        <Button variant="outline" size="sm" className="w-full" onClick={state.reset}>
           {t("detail.backToLatest")}
         </Button>
       )}

@@ -46,6 +46,7 @@ export interface ModlistMod {
   communityUrl?: string
   isApproved?: boolean
   defaultBranchId?: string | null
+  branches?: { _id: string; name: string; isBeta?: boolean; isDefault?: boolean; position?: number }[]
   versions?: ModlistVersion[]
   latestVersion?: ModlistVersion | null
 }
@@ -53,7 +54,9 @@ export interface ModlistMod {
 // modlist.org's locales by site language
 const LOCALES: Partial<Record<Lang, string>> = { ko: "ko-KR", en: "en-US", zh: "zh-CN" }
 
-export const modlistPageUrl = (slug: string) => `${MODLIST_URL}/mods/${encodeURIComponent(slug)}`
+// The mod's page; with a branch, the download button resolves that branch's files
+export const modlistPageUrl = (slug: string, branch?: string) =>
+  `${MODLIST_URL}/mods/${encodeURIComponent(slug)}${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`
 export const modlistTeamUrl = (slug: string) => `${MODLIST_URL}/orgs/${encodeURIComponent(slug)}`
 
 // The mod's slug when the link is its modlist.org page or download link
@@ -95,16 +98,27 @@ export async function fetchModlistMods(): Promise<ModlistMod[]> {
   return mods.filter((mod) => mod.isApproved !== false && mod.slug && mod.name && (mod.games ?? []).includes("adofai"))
 }
 
-// Versions of the default branch, newest first. Beta branches are left out: their versions would pass the
-// stable release as "latest". A mod with nothing on its default branch gets every version (as modlist.org
-// itself shows it).
-function stableVersions(mod: ModlistMod): ModlistVersion[] {
-  const branch = mod.defaultBranchId
-  const approved = (mod.versions ?? [])
+const approvedVersions = (mod: ModlistMod) =>
+  (mod.versions ?? [])
     .filter((v) => v.version && v.isApproved !== false)
     .sort((a, b) => (timestamp(b.createdAt) ?? 0) - (timestamp(a.createdAt) ?? 0))
-  const stable = approved.filter((v) => !branch || !v.branchId || v.branchId === branch)
-  return stable.length > 0 ? stable : approved
+
+// The branch a mod's current version comes from: the default one, or (when nothing is published there) the
+// branch of its newest version, as modlist.org itself shows it
+const mainBranchOf = (mod: ModlistMod, versions = approvedVersions(mod)) => {
+  const branch = mod.defaultBranchId ?? undefined
+  if (!branch || versions.some((v) => !v.branchId || v.branchId === branch)) return branch
+  return versions[0]?.branchId ?? branch
+}
+
+const inBranch = (v: ModlistVersion, branch: string | undefined) => !branch || !v.branchId || v.branchId === branch
+
+// Versions of the main branch, newest first. Other branches (betas) are picked separately on the detail page:
+// their versions would otherwise pass the stable release as "latest".
+function stableVersions(mod: ModlistMod): ModlistVersion[] {
+  const versions = approvedVersions(mod)
+  const branch = mainBranchOf(mod, versions)
+  return versions.filter((v) => inBranch(v, branch))
 }
 
 // The modlist.org side of a mod, kept on the entry for the detail page
@@ -125,39 +139,69 @@ function toInfo(mod: ModlistMod, latest: ModlistVersion | undefined): NonNullabl
     sourceUrl: mod.sourceUrl || undefined,
     communityUrl: mod.communityUrl || undefined,
     team: mod.organization ? { name: mod.organization.name, slug: mod.organization.slug } : undefined,
+    branch: mainBranchOf(mod),
+    branches: branchesOf(mod),
   }
 }
 
-const toVersions = (versions: ModlistVersion[]): ModVersion[] =>
-  versions.map((v) => ({ version: v.version, uploadedTimestamp: timestamp(v.createdAt), source: "modlist" as const }))
+// Branches that have published versions, in modlist.org's order; only kept when there's more than one
+function branchesOf(mod: ModlistMod): NonNullable<Mod["modlist"]>["branches"] {
+  const versions = approvedVersions(mod)
+  const branches = [...(mod.branches ?? [])]
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+    .filter((b) => versions.some((v) => v.branchId === b._id))
+    .map((b) => ({ id: b._id, name: b.name, beta: !!b.isBeta || undefined }))
+  return branches.length > 1 ? branches : undefined
+}
 
-// A modlist.org mod as a list entry of its own (no bot entry to merge into)
-export function modlistToMod(mod: ModlistMod): Mod | null {
-  const versions = stableVersions(mod)
-  const latest = versions[0]
-  if (!latest) return null
-
+// Who the mod is listed under: its team (`team:` keeps teams apart from Discord user IDs), or its uploader,
+// matched to their Discord account where the avatar link gives it away, so their bot uploads share the page
+function ownerOf(mod: ModlistMod): Pick<Mod, "user" | "cachedUsername" | "cachedAvatar" | "isTeam"> {
   const author = typeof mod.authorId === "object" ? mod.authorId : null
   const team = mod.organization
   const discordId = discordIdOf(author?.avatar)
   return {
-    _id: `modlist:${mod._id}`,
-    id: `modlist:${mod._id}`,
-    name: mod.name,
-    description: mod.description?.trim() || mod.summary || undefined,
-    version: latest.version,
-    uploadedTimestamp: timestamp(latest.createdAt),
-    download: modlistPageUrl(mod.slug),
-    // Teams get their own developer page (`team:` keeps them apart from Discord user IDs); people are matched
-    // to their Discord account where the avatar link gives it away, so their bot uploads share the page
     user: team ? `team:${team.slug}` : (discordId ?? (author ? `modlist:${author._id}` : undefined)),
     cachedUsername: team?.name ?? author?.username ?? undefined,
     cachedAvatar: team ? absolute(team.logo) : (author?.avatar ?? undefined),
     isTeam: !!team || undefined,
-    versions: toVersions(versions),
-    sources: ["modlist"],
-    modlist: toInfo(mod, latest),
   }
+}
+
+// Every published version, each with its branch
+const toVersions = (mod: ModlistMod): ModVersion[] =>
+  approvedVersions(mod).map((v) => ({
+    version: v.version,
+    uploadedTimestamp: timestamp(v.createdAt),
+    source: "modlist" as const,
+    branch: v.branchId ?? undefined,
+  }))
+
+// A modlist.org mod as a list entry of its own (no bot entry to merge into)
+export function modlistToMod(mod: ModlistMod): Mod | null {
+  const latest = stableVersions(mod)[0]
+  if (!latest) return null
+  return {
+    _id: `modlist:${mod._id}`,
+    id: `modlist:${mod._id}`,
+    name: mod.name,
+    ...modlistFields(mod, latest),
+  }
+}
+
+// What modlist.org says about a mod, for an entry it's the newest source of
+function modlistFields(mod: ModlistMod, latest: ModlistVersion) {
+  return {
+    description: mod.description?.trim() || mod.summary || undefined,
+    version: latest.version,
+    uploadedTimestamp: timestamp(latest.createdAt),
+    download: modlistPageUrl(mod.slug),
+    ...ownerOf(mod),
+    versions: toVersions(mod),
+    sources: ["modlist"],
+    primary: "modlist",
+    modlist: toInfo(mod, latest),
+  } satisfies Partial<Mod>
 }
 
 // Compares names without emoji, case, spaces or punctuation ("<:icon:1> Just Enough Accuracy" = "JustEnoughAccuracy")
@@ -227,25 +271,30 @@ export function mergeModlist(botMods: Mod[], modlistMods: ModlistMod[], isListed
       continue
     }
 
-    const versions = stableVersions(source)
-    const latest = versions[0]
+    const latest = stableVersions(source)[0]
     if (!latest) continue
-    const info = toInfo(source, latest)
-    match.sources = ["discord", "modlist"]
-    match.modlist = info
-    match.versions = toVersions(versions)
-    if ((info.uploadedTimestamp ?? 0) > (match.uploadedTimestamp ?? 0)) {
-      match.version = latest.version
-      match.uploadedTimestamp = info.uploadedTimestamp
-      match.download = modlistPageUrl(source.slug)
-      match.parsedDownload = undefined
+    // The source with the newer upload decides what's shown: version, download, description and uploader.
+    // The page address and the bot's Discord message link stay either way.
+    if ((timestamp(latest.createdAt) ?? 0) > (match.uploadedTimestamp ?? 0)) {
+      Object.assign(match, modlistFields(source, latest), {
+        parsedDownload: undefined,
+        // The post's pictures belong to the older Discord upload
+        imageURL: undefined,
+        thumbnail: undefined,
+        cachedUsername: ownerOf(source).cachedUsername,
+      })
+    } else {
+      match.modlist = toInfo(source, latest)
+      match.versions = toVersions(source)
+      match.primary = "discord"
     }
+    match.sources = ["discord", "modlist"]
   }
   return [...merged, ...added]
 }
 
 // Server: one version's changelog, for versions older than the one carried on the list entry
-export async function fetchModlistChangelog(slug: string, version: string): Promise<string | null> {
+export async function fetchModlistChangelog(slug: string, version: string, branch?: string): Promise<string | null> {
   const response = await fetch(`${MODLIST_URL}/api/mods/${encodeURIComponent(slug)}`, {
     headers: { Accept: "application/json" },
     next: { revalidate: 3600 },
@@ -254,7 +303,9 @@ export async function fetchModlistChangelog(slug: string, version: string): Prom
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`modlist.org returned ${response.status}`)
   const data = (await response.json()) as { mod?: ModlistMod }
-  return data.mod?.versions?.find((v) => v.version === version)?.changelog?.trim() || null
+  const versions = data.mod?.versions ?? []
+  const entry = versions.find((v) => v.version === version && inBranch(v, branch)) ?? versions.find((v) => v.version === version)
+  return entry?.changelog?.trim() || null
 }
 
 const LOADER_NAMES: Record<string, string> = { melonloader: "MelonLoader", umm: "UMM", bepinex: "BepInEx" }
@@ -262,7 +313,7 @@ const PLATFORM_NAMES: Record<string, string> = { windows: "Windows", macos: "mac
 
 // Server: the files of a version (the latest stable one by default) as download links. Each link goes
 // through modlist.org, which counts the download and redirects to the file.
-export async function resolveModlistDownload(slug: string, version?: string) {
+export async function resolveModlistDownload(slug: string, version?: string, branch?: string) {
   const sourceUrl = modlistPageUrl(slug)
   const response = await fetch(`${MODLIST_URL}/api/mods/${encodeURIComponent(slug)}`, {
     headers: { Accept: "application/json" },
@@ -273,10 +324,13 @@ export async function resolveModlistDownload(slug: string, version?: string) {
   if (!response.ok) throw new Error(`modlist.org returned ${response.status}`)
   const data = (await response.json()) as { mod?: ModlistMod; latestVersion?: ModlistVersion | null }
   const mod = data.mod
-  const target =
-    (version && mod ? stableVersions(mod).find((v) => v.version === version) ?? mod.versions?.find((v) => v.version === version) : null) ??
-    data.latestVersion ??
-    (mod ? stableVersions(mod)[0] : undefined)
+  const versions = mod ? approvedVersions(mod) : []
+  const target = version
+    ? (versions.find((v) => v.version === version && inBranch(v, branch ?? (mod ? mainBranchOf(mod) : undefined))) ??
+      versions.find((v) => v.version === version))
+    : branch
+      ? versions.find((v) => inBranch(v, branch))
+      : (data.latestVersion ?? (mod ? stableVersions(mod)[0] : undefined))
   if (!mod || !target) return { files: [], sourceUrl, note: "noLink" as const }
 
   const files = (target.files ?? []).map((file) => {
@@ -295,4 +349,80 @@ export async function resolveModlistDownload(slug: string, version?: string) {
     }
   })
   return { files, title: `${mod.name} ${target.version}`, sourceUrl, note: files.length === 0 ? ("noLink" as const) : undefined }
+}
+
+export interface ModlistTeam {
+  name: string
+  slug: string
+  description?: string
+  logo?: string
+  members: { id: string; name: string; displayName?: string; avatar?: string; discordId?: string; role?: string }[]
+}
+
+// A team member on a team page: their page here when they have mods, else their Discord profile
+export interface TeamMemberLink {
+  name: string
+  avatar?: string
+  owner: boolean
+  href?: string
+  external?: string
+}
+
+// A team a person belongs to, on their page
+export interface TeamLink {
+  name: string
+  logo?: string
+  href: string
+}
+
+interface ModlistOrgResponse {
+  organization?: {
+    name: string
+    slug: string
+    description?: string
+    logo?: string
+    members?: { user?: ModlistUser; role?: string; status?: string }[]
+  }
+}
+
+// Server: a team (modlist.org organization) and its members
+export async function fetchModlistTeam(slug: string): Promise<ModlistTeam | null> {
+  const response = await fetch(`${MODLIST_URL}/api/orgs/${encodeURIComponent(slug)}`, {
+    headers: { Accept: "application/json" },
+    next: { revalidate: 3600 },
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(`modlist.org returned ${response.status}`)
+  const org = ((await response.json()) as ModlistOrgResponse).organization
+  if (!org) return null
+  return {
+    name: org.name,
+    slug: org.slug,
+    description: org.description || undefined,
+    logo: absolute(org.logo),
+    members: (org.members ?? [])
+      .filter((m) => m.user && (!m.status || m.status === "accepted"))
+      .map((m) => ({
+        id: m.user!._id,
+        name: m.user!.username ?? m.user!._id,
+        displayName: m.user!.globalName || undefined,
+        avatar: m.user!.avatar || undefined,
+        discordId: discordIdOf(m.user!.avatar),
+        role: m.role,
+      })),
+  }
+}
+
+// Server: the given teams, skipping any that fail to load
+export async function fetchModlistTeams(slugs: string[]): Promise<ModlistTeam[]> {
+  const teams = await Promise.all(
+    slugs.map((slug) =>
+      fetchModlistTeam(slug).catch((error) => {
+        console.error("modlist.org team fetch error:", error)
+        return null
+      }),
+    ),
+  )
+  return teams.filter((team): team is ModlistTeam => !!team)
 }

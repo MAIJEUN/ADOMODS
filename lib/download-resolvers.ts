@@ -133,6 +133,6 @@ const decodeHtml = (text: string) =>
 // modlist.org
 export async function resolveDownload(url: URL, version?: string): Promise<ResolvedDownload | null> {
   const modlistSlug = parseModlistSlug(url)
-  if (modlistSlug) return resolveModlistDownload(modlistSlug, version)
+  if (modlistSlug) return resolveModlistDownload(modlistSlug, version, url.searchParams.get("branch")?.slice(0, 40) || undefined)
   return (await resolveGithub(url, version)) ?? (await resolveDriveFolder(url)) ?? (await resolveMediafire(url))
 }
