@@ -103,9 +103,9 @@ const approvedVersions = (mod: ModlistMod) =>
     .filter((v) => v.version && v.isApproved !== false)
     .sort((a, b) => (timestamp(b.createdAt) ?? 0) - (timestamp(a.createdAt) ?? 0))
 
-// The branch a mod's current version comes from: the default one, or (when nothing is published there) the
-// branch of its newest version, as modlist.org itself shows it
-const mainBranchOf = (mod: ModlistMod, versions = approvedVersions(mod)) => {
+// modlist.org's default branch, or (when nothing is published there) the branch of the newest version.
+// The bot's uploads are filed under it.
+const defaultBranchOf = (mod: ModlistMod, versions = approvedVersions(mod)) => {
   const branch = mod.defaultBranchId ?? undefined
   if (!branch || versions.some((v) => !v.branchId || v.branchId === branch)) return branch
   return versions[0]?.branchId ?? branch
@@ -113,13 +113,10 @@ const mainBranchOf = (mod: ModlistMod, versions = approvedVersions(mod)) => {
 
 const inBranch = (v: ModlistVersion, branch: string | undefined) => !branch || !v.branchId || v.branchId === branch
 
-// Versions of the main branch, newest first. Other branches (betas) are picked separately on the detail page:
-// their versions would otherwise pass the stable release as "latest".
-function stableVersions(mod: ModlistMod): ModlistVersion[] {
-  const versions = approvedVersions(mod)
-  const branch = mainBranchOf(mod, versions)
-  return versions.filter((v) => inBranch(v, branch))
-}
+// The mod's current version: the newest upload on any branch (a beta newer than the stable release wins)
+const latestVersionOf = (mod: ModlistMod) => approvedVersions(mod)[0]
+
+const branchOf = (mod: ModlistMod, version: ModlistVersion | undefined) => version?.branchId ?? defaultBranchOf(mod)
 
 // The modlist.org side of a mod, kept on the entry for the detail page
 function toInfo(mod: ModlistMod, latest: ModlistVersion | undefined): NonNullable<Mod["modlist"]> {
@@ -139,7 +136,8 @@ function toInfo(mod: ModlistMod, latest: ModlistVersion | undefined): NonNullabl
     sourceUrl: mod.sourceUrl || undefined,
     communityUrl: mod.communityUrl || undefined,
     team: mod.organization ? { name: mod.organization.name, slug: mod.organization.slug } : undefined,
-    branch: mainBranchOf(mod),
+    branch: branchOf(mod, latest),
+    defaultBranch: defaultBranchOf(mod),
     branches: branchesOf(mod),
   }
 }
@@ -179,7 +177,7 @@ const toVersions = (mod: ModlistMod): ModVersion[] =>
 
 // A modlist.org mod as a list entry of its own (no bot entry to merge into)
 export function modlistToMod(mod: ModlistMod): Mod | null {
-  const latest = stableVersions(mod)[0]
+  const latest = latestVersionOf(mod)
   if (!latest) return null
   return {
     _id: `modlist:${mod._id}`,
@@ -195,7 +193,8 @@ function modlistFields(mod: ModlistMod, latest: ModlistVersion) {
     description: mod.description?.trim() || mod.summary || undefined,
     version: latest.version,
     uploadedTimestamp: timestamp(latest.createdAt),
-    download: modlistPageUrl(mod.slug),
+    // Off the default branch, the download is that branch's newest version
+    download: modlistPageUrl(mod.slug, latest.branchId && latest.branchId !== defaultBranchOf(mod) ? latest.branchId : undefined),
     ...ownerOf(mod),
     versions: toVersions(mod),
     sources: ["modlist"],
@@ -271,7 +270,7 @@ export function mergeModlist(botMods: Mod[], modlistMods: ModlistMod[], isListed
       continue
     }
 
-    const latest = stableVersions(source)[0]
+    const latest = latestVersionOf(source)
     if (!latest) continue
     // The source with the newer upload decides what's shown: version, download, description and uploader.
     // The page address and the bot's Discord message link stay either way.
@@ -284,7 +283,8 @@ export function mergeModlist(botMods: Mod[], modlistMods: ModlistMod[], isListed
         cachedUsername: ownerOf(source).cachedUsername,
       })
     } else {
-      match.modlist = toInfo(source, latest)
+      // The bot's upload is current, and it belongs with the default branch
+      match.modlist = { ...toInfo(source, latest), branch: defaultBranchOf(source) }
       match.versions = toVersions(source)
       match.primary = "discord"
     }
@@ -326,11 +326,11 @@ export async function resolveModlistDownload(slug: string, version?: string, bra
   const mod = data.mod
   const versions = mod ? approvedVersions(mod) : []
   const target = version
-    ? (versions.find((v) => v.version === version && inBranch(v, branch ?? (mod ? mainBranchOf(mod) : undefined))) ??
+    ? (versions.find((v) => v.version === version && inBranch(v, branch ?? (mod ? defaultBranchOf(mod) : undefined))) ??
       versions.find((v) => v.version === version))
     : branch
       ? versions.find((v) => inBranch(v, branch))
-      : (data.latestVersion ?? (mod ? stableVersions(mod)[0] : undefined))
+      : mod && latestVersionOf(mod)
   if (!mod || !target) return { files: [], sourceUrl, note: "noLink" as const }
 
   const files = (target.files ?? []).map((file) => {

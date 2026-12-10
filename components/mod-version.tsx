@@ -35,7 +35,8 @@ export interface ModVersionState {
   // only listed under their branch)
   branches?: { id: string; name: string; beta?: boolean }[]
   branch?: string
-  mainBranch?: string
+  // Branch of the latest version (the newest upload, whichever branch it's on)
+  latestBranch?: string
   selectBranch: (branch: string) => void
   // Back to the version the list shows
   reset: () => void
@@ -62,7 +63,8 @@ export function useModVersion(mod: Mod): ModVersionState {
     { revalidateOnFocus: false },
   )
   const info = mod.modlist
-  const mainBranch = info?.branch
+  const latestBranch = info?.branch
+  const defaultBranch = info?.defaultBranch ?? latestBranch
   const allVersions = useMemo(
     () => getModVersions({ ...mod, versions: mergeVersions(mod.versions, history?.versions) }),
     [mod, history],
@@ -71,14 +73,14 @@ export function useModVersion(mod: Mod): ModVersionState {
   // A selection only applies to the mod it was made for (the dialog is reused across mods)
   const [selection, setSelection] = useState<{ mod: Mod; version?: string; branch?: string } | null>(null)
   const own = selection?.mod === mod ? selection : null
-  const branch = own?.branch ?? mainBranch
-  // The bot's versions belong with modlist.org's main branch
+  const branch = own?.branch ?? latestBranch
+  // The bot's versions belong with modlist.org's default branch
   const versions = useMemo(
-    () => allVersions.filter((v) => (v.source === "modlist" ? (v.branch ?? mainBranch) : mainBranch) === branch),
-    [allVersions, mainBranch, branch],
+    () => allVersions.filter((v) => (v.source === "modlist" ? (v.branch ?? defaultBranch) : defaultBranch) === branch),
+    [allVersions, defaultBranch, branch],
   )
-  const selected = own?.version ?? (branch === mainBranch ? mod.version : versions[0]?.version)
-  const isLatest = branch === mainBranch && (!selected || selected === mod.version)
+  const selected = own?.version ?? (branch === latestBranch ? mod.version : versions[0]?.version)
+  const isLatest = branch === latestBranch && (!selected || selected === mod.version)
   const selectedEntry = versions.find((v) => v.version === selected)
   const fromModlist = !isLatest && selectedEntry?.source === "modlist" && !!info
 
@@ -98,7 +100,7 @@ export function useModVersion(mod: Mod): ModVersionState {
         ...mod,
         version: selected,
         uploadedTimestamp: selectedEntry?.uploadedTimestamp,
-        download: modlistPageUrl(info!.slug, branch !== mainBranch ? branch : undefined),
+        download: modlistPageUrl(info!.slug, branch !== defaultBranch ? branch : undefined),
         parsedDownload: undefined,
       }
     }
@@ -108,7 +110,7 @@ export function useModVersion(mod: Mod): ModVersionState {
     for (const key of VERSIONED_FIELDS) (merged as unknown as Record<string, unknown>)[key] = data[key]
     merged.version = selected
     return merged
-  }, [isLatest, fromModlist, data, mod, selected, selectedEntry, info, branch, mainBranch])
+  }, [isLatest, fromModlist, data, mod, selected, selectedEntry, info, branch, defaultBranch])
 
   return {
     versions,
@@ -116,7 +118,7 @@ export function useModVersion(mod: Mod): ModVersionState {
     select: (version) => setSelection({ mod, version, branch }),
     branches: info?.branches,
     branch,
-    mainBranch,
+    latestBranch,
     selectBranch: (next) => setSelection({ mod, branch: next }),
     reset: () => setSelection(null),
     isLatest,
@@ -203,7 +205,7 @@ export function OlderVersionNotice({ state }: { state: ModVersionState }) {
         <History aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
         {state.failed
           ? t("detail.versionLoadError")
-          : state.branch !== state.mainBranch
+          : state.branch !== state.latestBranch
             ? t("detail.otherBranchNotice", {
                 b: state.branches?.find((b) => b.id === state.branch)?.name ?? "",
                 v: state.selected ?? "",

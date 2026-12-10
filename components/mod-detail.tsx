@@ -76,14 +76,14 @@ const fetchChangelog = async (url: string): Promise<string | null> => {
   return (await res.json()).changelog ?? null
 }
 
-// What changed in the shown version, for versions published on modlist.org. The main branch's latest comes
+// What changed in the shown version, for versions published on modlist.org. The latest version's comes
 // with the list; others are fetched when picked.
 function ModChangelog({ mod, versionState }: { mod: Mod; versionState: ModVersionState }) {
   const info = mod.modlist
-  const { branch, mainBranch } = versionState
+  const { branch, latestBranch } = versionState
   const entry = versionState.versions.find((v) => v.version === mod.version)
   const isModlistVersion = !!info && entry?.source === "modlist"
-  const inline = isModlistVersion && branch === mainBranch && info.version === mod.version ? info.changelog : undefined
+  const inline = isModlistVersion && branch === latestBranch && info.version === mod.version ? info.changelog : undefined
   const { data } = useSWRImmutable(
     isModlistVersion && inline === undefined
       ? `/api/mod-version?${new URLSearchParams({ modlist: info.slug, version: mod.version ?? "", ...(branch ? { branch } : {}) })}`
