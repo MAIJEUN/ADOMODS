@@ -8,14 +8,14 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Check, ChevronRight, ExternalLink, Github, Globe, Link2, Loader2, MessageSquare, Users } from "lucide-react"
 import { stripDiscordEmoji } from "@/lib/discord-markdown"
-import { findModByKey, formatDate, getDiscordMessageUrl, getDownloadUrl, getModHref, type Mod } from "@/lib/mods"
+import { findModByKey, formatDate, getDiscordMessageUrl, getDownloadUrl, getModHref, isDiscordMod, type Mod } from "@/lib/mods"
 import { modlistPageUrl } from "@/lib/modlist"
 import { safeExternalUrl } from "@/lib/image-proxy"
 import { getSourceRepos, type SourceRepo } from "@/lib/source-repo"
 import { useT } from "@/lib/use-lang"
 import { DownloadButton } from "@/components/download-button"
 import { DeveloperAvatar, DeveloperLink } from "@/components/developer"
-import { DiscordText, ImageWithFallback, ModDescription } from "@/components/mod-markdown"
+import { DiscordText, GithubMarkdown, ImageWithFallback, ModDescription } from "@/components/mod-markdown"
 import { FavoriteButton } from "@/components/mod-card"
 import { OlderVersionNotice, useModVersion, VersionPicker, type ModVersionState } from "@/components/mod-version"
 import { TranslateButton, TranslationNotice, useDescriptionTranslation } from "@/components/mod-translate"
@@ -39,7 +39,12 @@ function ModDetailMain({ mod, versionState }: { mod: Mod; versionState: ModVersi
           </div>
           <TranslationNotice translation={translation} />
           <div className={translation.loading ? "opacity-60" : undefined}>
-            <ModDescription description={translation.text ?? mod.description} />
+            {/* Bot entries are Discord Markdown; mods only on modlist.org are GitHub Markdown */}
+            {isDiscordMod(mod) ? (
+              <ModDescription description={translation.text ?? mod.description} />
+            ) : (
+              <GithubMarkdown text={translation.text ?? mod.description} repo={mod.modlist?.sourceUrl} />
+            )}
           </div>
         </>
       )}
@@ -89,7 +94,7 @@ function ModChangelog({ mod }: { mod: Mod }) {
         {t("detail.changelog")}
         <Badge variant="outline">{mod.version}</Badge>
       </h2>
-      <ModDescription description={changelog} />
+      <GithubMarkdown text={changelog} repo={info?.sourceUrl} breaks />
     </section>
   )
 }
