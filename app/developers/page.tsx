@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import DevelopersList from "@/components/developers-list"
-import { getModsSafe } from "@/lib/mods"
+import { getModsSafe } from "@/lib/mods-server"
 
 export const revalidate = 3600
 

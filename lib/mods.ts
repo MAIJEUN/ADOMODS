@@ -1,6 +1,5 @@
 import type { Lang } from "@/lib/i18n"
 import { safeExternalUrl } from "@/lib/image-proxy"
-import { fetchModlistMods, mergeModlist } from "@/lib/modlist"
 
 // Overridable for local testing against a mock API
 export const MODS_API_URL = process.env.MODS_API_URL || "https://bot.adofai.gg/api/mods/"
@@ -359,27 +358,4 @@ export async function fetchModVersionFromUpstream(name: string, version?: string
   const data = await response.json()
   const entry = (Array.isArray(data) ? data[0] : (data?.mod ?? data)) as Mod | undefined
   return entry && typeof entry === "object" ? slimMod(entry) : null
-}
-
-// Both listings as one. The bot's list is required (without it most pages would be missing); modlist.org
-// failing leaves its mods out until the next refresh.
-export async function fetchAllMods(): Promise<Mod[]> {
-  const [bot, modlist] = await Promise.all([
-    fetchModsFromUpstream(),
-    fetchModlistMods().catch((error) => {
-      console.error("modlist.org fetch error:", error)
-      return []
-    }),
-  ])
-  return mergeModlist(bot, modlist, isListedMod)
-}
-
-// For server-rendered pages: never fail the render, the client refetches if this comes back empty
-export async function getModsSafe(): Promise<Mod[]> {
-  try {
-    return await fetchAllMods()
-  } catch (error) {
-    console.error("Mods fetch error:", error)
-    return []
-  }
 }

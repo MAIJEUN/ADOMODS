@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { LANGS, type Lang } from "@/lib/i18n"
-import { fetchModVersionFromUpstream, findModByKey, getModsSafe, showsModlistData, type Mod } from "@/lib/mods"
+import { fetchModVersionFromUpstream, findModByKey, showsModlistData, type Mod } from "@/lib/mods"
+import { getModsSafe } from "@/lib/mods-server"
 import { fetchModlistChangelog } from "@/lib/modlist"
 import {
   isTranslationConfigured,
