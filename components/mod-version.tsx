@@ -48,6 +48,14 @@ export interface ModVersionState {
   failed: boolean
 }
 
+// A branch and the branches it syncs from, in turn
+function syncChain(branches: { id: string; synced?: string }[] | undefined, start: string | undefined) {
+  const next = new Map((branches ?? []).map((b) => [b.id, b.synced]))
+  const seen = new Set<string>()
+  for (let id = start; id && !seen.has(id); id = next.get(id)) seen.add(id)
+  return seen
+}
+
 // Both sources' versions; a version on both is taken from modlist.org, which has its files
 function mergeVersions(modlist: ModVersion[] = [], discord: ModVersion[] = []) {
   const seen = new Set(modlist.map((v) => v.version))
@@ -74,11 +82,18 @@ export function useModVersion(mod: Mod): ModVersionState {
   const [selection, setSelection] = useState<{ mod: Mod; version?: string; branch?: string } | null>(null)
   const own = selection?.mod === mod ? selection : null
   const branch = own?.branch ?? latestBranch
-  // The bot's versions belong with modlist.org's default branch
-  const versions = useMemo(
-    () => allVersions.filter((v) => (v.source === "modlist" ? (v.branch ?? defaultBranch) : defaultBranch) === branch),
-    [allVersions, defaultBranch, branch],
-  )
+  // A branch's versions, plus those of the branches it syncs from that it doesn't have itself (as
+  // modlist.org lists them). The bot's versions belong with the default branch.
+  const versions = useMemo(() => {
+    const branchOf = (v: ModVersion) => (v.source === "modlist" ? (v.branch ?? defaultBranch) : defaultBranch)
+    const own = allVersions.filter((v) => branchOf(v) === branch)
+    const chain = syncChain(info?.branches, branch)
+    if (chain.size <= 1) return own
+    const ownNames = new Set(own.map((v) => v.version))
+    return allVersions.filter(
+      (v) => branchOf(v) === branch || (chain.has(branchOf(v) ?? "") && !ownNames.has(v.version)),
+    )
+  }, [allVersions, defaultBranch, branch, info])
   const selected = own?.version ?? (branch === latestBranch ? mod.version : versions[0]?.version)
   const isLatest = branch === latestBranch && (!selected || selected === mod.version)
   const selectedEntry = versions.find((v) => v.version === selected)
