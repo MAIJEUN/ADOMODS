@@ -74,6 +74,8 @@ export interface ModlistInfo {
   branch?: string
   defaultBranch?: string
   // Branches with published versions, when there's more than one
+  // Mods this one needs installed: its page here when listed, else its modlist.org page
+  dependencies?: { name: string; href: string; logo?: string; external?: boolean }[]
   // modlist.org branches; `synced` is the branch one also takes newer releases from
   branches?: { id: string; name: string; beta?: boolean; synced?: string }[]
 }
