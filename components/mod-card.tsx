@@ -16,7 +16,6 @@ import {
   getModHref,
   getModId,
   getModSummary,
-  isModlistMod,
   isUploadedWithin,
   NEW_MOD_DAYS,
   normalizeMods,
@@ -156,11 +155,6 @@ export const ModCard = memo(function ModCard({
           <Badge variant="outline" className="shrink-0 rounded-full px-2 text-[11px]">
             {t("card.new")}
           </Badge>
-        )}
-        {isModlistMod(mod) && (
-          <span className="hidden shrink-0 text-[11px] text-muted-foreground sm:inline" title={t("source.fromModlist")}>
-            modlist.org
-          </span>
         )}
         <FavoriteButton mod={mod} className="-my-1 -mr-2 ml-auto h-8 w-8 shrink-0" />
       </div>
