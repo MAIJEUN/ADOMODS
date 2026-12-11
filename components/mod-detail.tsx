@@ -6,7 +6,7 @@ import useSWRImmutable from "swr/immutable"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Check, ChevronRight, ExternalLink, Github, Globe, Link2, Loader2, MessageSquare, Users } from "lucide-react"
+import { Check, ChevronRight, Code, ExternalLink, Github, Globe, Link2, Loader2, MessageSquare, Users } from "lucide-react"
 import { stripDiscordEmoji } from "@/lib/discord-markdown"
 import {
   findModByKey,
@@ -233,8 +233,11 @@ function ModDetailActions({ mod, versionState }: { mod: Mod; versionState: ModVe
 function SourceLink({ repos }: { repos: SourceRepo[] }) {
   const { t } = useT()
   const [open, setOpen] = useState(false)
-  const icon = <Github className="h-4 w-4" />
-  if (repos.length === 1) return <ExternalRow href={repos[0].url} icon={icon} label={t("detail.source")} />
+  // GitHub's mark only for GitHub
+  const iconOf = (repo: SourceRepo, className: string) =>
+    repo.host === "github.com" ? <Github aria-hidden className={className} /> : <Code aria-hidden className={className} />
+  const icon = repos.every((repo) => repo.host === "github.com") ? <Github className="h-4 w-4" /> : <Code className="h-4 w-4" />
+  if (repos.length === 1) return <ExternalRow href={repos[0].url} icon={iconOf(repos[0], "h-4 w-4")} label={t("detail.source")} />
 
   return (
     <>
@@ -264,7 +267,7 @@ function SourceLink({ repos }: { repos: SourceRepo[] }) {
                   onClick={() => setOpen(false)}
                   className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-muted"
                 >
-                  <Github aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  {iconOf(repo, "h-4 w-4 shrink-0 text-muted-foreground")}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{repo.name}</span>
                     <span className="block truncate text-xs text-muted-foreground">{repo.host}</span>
