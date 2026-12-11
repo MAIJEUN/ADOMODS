@@ -1,5 +1,5 @@
 import type { Lang } from "@/lib/i18n"
-import type { DeveloperRef, Mod, ModVersion } from "@/lib/mods"
+import { getModHref, type DeveloperRef, type Mod, type ModVersion } from "@/lib/mods"
 
 // modlist.org (https://github.com/modlist-org/modlist-org): a second mod listing next to the ADOFAI.gg Discord
 // bot. Its public API is the one the site itself uses; listed here with the modlist.org team's permission.
@@ -51,6 +51,8 @@ export interface ModlistMod {
   authorId?: ModlistUser | string | null
   organization?: { _id: string; name: string; slug: string; logo?: string; memberIds?: string[] } | null
   collaboratorIds?: (ModlistUser | string)[]
+  // Slugs of the mods it needs
+  dependencies?: string[]
   logo?: string
   sourceUrl?: string
   communityUrl?: string
@@ -340,7 +342,25 @@ export function mergeModlist(botMods: Mod[], modlistMods: ModlistMod[], isListed
     }
     match.sources = ["discord", "modlist"]
   }
-  return [...merged, ...added]
+  const all = [...merged, ...added]
+  linkDependencies(all, modlistMods)
+  return all
+}
+
+// Each mod's dependencies, linked to their entries here (or to modlist.org when they aren't listed)
+function linkDependencies(mods: Mod[], modlistMods: ModlistMod[]) {
+  const bySlug = new Map(mods.filter((mod) => mod.modlist).map((mod) => [mod.modlist!.slug.toLowerCase(), mod]))
+  const needs = new Map(modlistMods.map((mod) => [mod.slug.toLowerCase(), mod.dependencies ?? []]))
+  for (const mod of mods) {
+    const slugs = mod.modlist && needs.get(mod.modlist.slug.toLowerCase())
+    if (!slugs?.length) continue
+    mod.modlist!.dependencies = slugs.map((slug) => {
+      const target = bySlug.get(slug.toLowerCase())
+      return target
+        ? { name: target.name, href: getModHref(target), logo: target.modlist?.logo }
+        : { name: slug, href: modlistPageUrl(slug), external: true }
+    })
+  }
 }
 
 // Server: one version's changelog, for versions older than the one carried on the list entry

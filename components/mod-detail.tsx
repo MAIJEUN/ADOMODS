@@ -1,12 +1,13 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import Link from "next/link"
 import { usePathname } from "next/navigation"
 import useSWRImmutable from "swr/immutable"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Check, ChevronRight, Code, ExternalLink, Github, Globe, Link2, Loader2, MessageSquare, Users } from "lucide-react"
+import { Check, ChevronRight, Code, ExternalLink, Github, Globe, Link2, Loader2, MessageSquare, Package, Users } from "lucide-react"
 import { stripDiscordEmoji } from "@/lib/discord-markdown"
 import {
   findModByKey,
@@ -224,7 +225,62 @@ function ModDetailActions({ mod, versionState }: { mod: Mod; versionState: ModVe
           <p className="text-sm font-medium">{mod.version ?? t("common.unknownDate")}</p>
         )}
       </SidebarSection>
+
+      {mod.modlist?.dependencies && (
+        <SidebarSection title={t("detail.dependencies")}>
+          <ul className="space-y-1">
+            {mod.modlist.dependencies.map((dep) => (
+              <li key={dep.href}>
+                <DependencyRow dep={dep} />
+              </li>
+            ))}
+          </ul>
+        </SidebarSection>
+      )}
     </div>
+  )
+}
+
+type Dependency = NonNullable<NonNullable<Mod["modlist"]>["dependencies"]>[number]
+
+// A mod this one needs: its page here, or its modlist.org page when it isn't listed here
+function DependencyRow({ dep }: { dep: Dependency }) {
+  const [logoFailed, setLogoFailed] = useState(false)
+  const logo = !logoFailed && safeExternalUrl(dep.logo)
+  const body = (
+    <>
+      {logo ? (
+        <img
+          src={logo}
+          alt=""
+          decoding="async"
+          onError={() => setLogoFailed(true)}
+          className="h-6 w-6 shrink-0 rounded-md border border-border bg-muted object-cover"
+        />
+      ) : (
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-muted">
+          <Package aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+        </span>
+      )}
+      <span className="min-w-0 flex-1 truncate font-medium">
+        <DiscordText text={dep.name} />
+      </span>
+      {dep.external ? (
+        <ExternalLink aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      ) : (
+        <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      )}
+    </>
+  )
+  const className = "flex items-center gap-2 rounded-md border border-border px-2 py-1.5 text-sm hover:bg-muted"
+  return dep.external ? (
+    <a href={dep.href} target="_blank" rel="noopener noreferrer" className={className}>
+      {body}
+    </a>
+  ) : (
+    <Link href={dep.href} className={className}>
+      {body}
+    </Link>
   )
 }
 
