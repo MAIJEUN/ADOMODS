@@ -11,6 +11,7 @@ import { matchesQuery, toChosungKey } from "@/lib/hangul"
 import { countActiveFilters, MOD_SOURCES, ModFilters, SORT_TYPES, type FilterState, type SortType } from "@/components/mod-filters"
 import {
   getDeveloperId,
+  getDisplayName,
   getModDevelopers,
   getDevelopers,
   getModHref,
@@ -120,7 +121,7 @@ function RecentMods({ mods, onOpen }: { mods: Mod[]; onOpen: (mod: Mod) => void 
               <DiscordText text={mod.name} />
             </span>
             <span className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span className="truncate">{mod.cachedUsername}</span>
+              <span className="truncate">{getDisplayName(mod)}</span>
               <span className="ml-auto shrink-0">{formatShortDate(mod.uploadedTimestamp, locale)}</span>
             </span>
           </a>
@@ -191,11 +192,11 @@ export default function ModsList({ initialMods }: { initialMods?: Mod[] }) {
         modsArray.map((mod) => [
           mod,
           {
-            text: [mod.name, mod.description, mod.modlist?.summary, mod.author, ...getModDevelopers(mod).map((dev) => dev.cachedUsername)]
+            text: [mod.name, mod.description, mod.modlist?.summary, mod.author, ...getModDevelopers(mod).flatMap((dev) => [dev.cachedUsername, dev.displayName])]
               .filter(Boolean)
               .join("\n")
               .toLowerCase(),
-            chosung: toChosungKey(`${sortName(mod)} ${mod.cachedUsername ?? ""}`),
+            chosung: toChosungKey(`${sortName(mod)} ${getModDevelopers(mod).map(getDisplayName).join(" ")}`),
           },
         ]),
       ),
@@ -203,7 +204,7 @@ export default function ModsList({ initialMods }: { initialMods?: Mod[] }) {
   )
 
   const developers = useMemo(
-    () => getDevelopers(modsArray).sort((a, b) => a.name.localeCompare(b.name, "ko")),
+    () => getDevelopers(modsArray).sort((a, b) => a.displayName.localeCompare(b.displayName, "ko")),
     [modsArray],
   )
 

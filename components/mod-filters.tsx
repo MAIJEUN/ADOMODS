@@ -77,7 +77,9 @@ function DeveloperPicker({
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     const matches = q
-      ? developers.filter((dev) => matchesQuery(dev.name.toLowerCase(), toChosungKey(dev.name), q))
+      ? developers.filter((dev) =>
+          matchesQuery(`${dev.displayName} ${dev.name}`.toLowerCase(), toChosungKey(`${dev.displayName} ${dev.name}`), q),
+        )
       : developers
     return [...matches.filter((dev) => selected.includes(dev.id)), ...matches.filter((dev) => !selected.includes(dev.id))]
   }, [developers, query, selected])
@@ -120,7 +122,7 @@ function DeveloperPicker({
                 >
                   <Checkbox id={id} checked={selected.includes(dev.id)} onCheckedChange={() => onToggle(dev.id)} />
                   <DeveloperAvatar mod={dev.avatarMod} />
-                  <span className="min-w-0 flex-1 truncate">{dev.name}</span>
+                  <span className="min-w-0 flex-1 truncate">{dev.displayName}</span>
                   <span className="text-xs text-muted-foreground" aria-label={t("dev.modCount", { n: dev.modCount })}>
                     {dev.modCount}
                   </span>
