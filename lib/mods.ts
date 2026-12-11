@@ -42,10 +42,16 @@ export interface Mod {
   // modlist.org's developers when its data is shown: the team or author first, then the collaborators
   // (the bot only knows its uploader, which is the mod's own user fields)
   developers?: DeveloperRef[]
+  // The nickname a modlist.org user set; the bot only has handles (cachedUsername stays the handle, which
+  // developer page addresses use)
+  displayName?: string
 }
 
 // Who a mod is credited to: the mod's own user fields (its uploader), or one of its modlist.org developers
-export type DeveloperRef = Pick<Mod, "user" | "cachedUsername" | "cachedAvatar" | "isTeam">
+export type DeveloperRef = Pick<Mod, "user" | "cachedUsername" | "cachedAvatar" | "isTeam" | "displayName">
+
+// The name to show: the nickname where modlist.org gives one, else the handle
+export const getDisplayName = (dev: DeveloperRef) => dev.displayName || dev.cachedUsername
 
 export type ModSource = "discord" | "modlist"
 
@@ -226,6 +232,7 @@ export function getDeveloperInfo(mods: Mod[], developerId: string) {
   const entries = developerEntries(mods, developerId)
   return {
     name: entries.find((entry) => entry.dev.cachedUsername)?.dev.cachedUsername,
+    displayName: entries.find((entry) => entry.dev.displayName)?.dev.displayName,
     avatar: entries.find((entry) => entry.dev.cachedAvatar)?.dev ?? entries[0]?.dev,
     isTeam: !!entries[0]?.dev.isTeam,
   }
@@ -274,6 +281,8 @@ export interface Developer {
   href: string
   // A modlist.org team rather than a person
   isTeam: boolean
+  // Their nickname from modlist.org, or the handle (`name`, which addresses their page)
+  displayName: string
 }
 
 // Groups mods by developer; name/avatar come from the developer's newest mod
@@ -294,6 +303,7 @@ export function getDevelopers(mods: Mod[]): Developer[] {
     return {
       id,
       name: sorted.find((entry) => entry.dev.cachedUsername)?.dev.cachedUsername || id,
+      displayName: "",
       avatarMod: (sorted.find((entry) => entry.dev.cachedAvatar) ?? sorted[0]).dev,
       modCount: new Set(sorted.map((entry) => entry.mod)).size,
       latestUpload: sorted[0].mod.uploadedTimestamp,
@@ -304,6 +314,9 @@ export function getDevelopers(mods: Mod[]): Developer[] {
   const nameCount = new Map<string, number>()
   for (const dev of developers) nameCount.set(dev.name, (nameCount.get(dev.name) ?? 0) + 1)
   for (const dev of developers) dev.href = developerPath(nameCount.get(dev.name) === 1 ? dev.name : dev.id)
+  for (const dev of developers) {
+    dev.displayName = byId.get(dev.id)!.find((entry) => entry.dev.displayName)?.dev.displayName || dev.name
+  }
   return developers
 }
 

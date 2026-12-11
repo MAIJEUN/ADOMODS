@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
 import { proxyImage } from "@/lib/image-proxy"
-import { getAvatarUrl, getDeveloperHref, getModDevelopers, type DeveloperRef, type Mod } from "@/lib/mods"
+import { getAvatarUrl, getDeveloperHref, getDisplayName, getModDevelopers, type DeveloperRef, type Mod } from "@/lib/mods"
 import { useT } from "@/lib/use-lang"
 
 const AVATAR_SIZES = {
@@ -36,7 +36,7 @@ export function DeveloperAvatar({
   const ref = useCallback((img: HTMLImageElement | null) => {
     if (img?.complete && img.naturalWidth === 0 && img.currentSrc) fail()
   }, [fail])
-  const name = mod.cachedUsername || "?"
+  const name = getDisplayName(mod) || "?"
   // Teams show their logo in a rounded square, people in a circle
   const sizeClass = `${AVATAR_SIZES[size]} ${mod.isTeam ? (size === "lg" ? "rounded-2xl" : "rounded-md") : "rounded-full"} ${className ?? ""}`
 
@@ -68,10 +68,10 @@ export function DeveloperAvatar({
 export function DeveloperLink({ mod, className }: { mod: DeveloperRef; className?: string }) {
   const { t } = useT()
   const href = getDeveloperHref(mod)
-  if (!href) return <span className={className}>{mod.cachedUsername}</span>
+  if (!href) return <span className={className}>{getDisplayName(mod)}</span>
   return (
     <Link href={href} className={`hover:underline ${className ?? ""}`}>
-      {mod.cachedUsername || t("common.unknownDeveloper")}
+      {getDisplayName(mod) || t("common.unknownDeveloper")}
     </Link>
   )
 }
@@ -90,7 +90,7 @@ export function DeveloperSummary({ mod, className }: { mod: Mod; className?: str
     <>
       <span
         className="flex shrink-0 items-center -space-x-1.5"
-        title={developers.map((dev) => dev.cachedUsername).filter(Boolean).join(", ")}
+        title={developers.map(getDisplayName).filter(Boolean).join(", ")}
       >
         {developers.slice(0, STACK_MAX).map((dev, index) => (
           // Earlier developers sit on top

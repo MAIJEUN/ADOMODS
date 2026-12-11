@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import ModIndex from "@/components/mod-index"
 import { stripDiscordEmoji } from "@/lib/discord-markdown"
-import { getModDevelopers, getModHref, getModsSafe, isListedMod } from "@/lib/mods"
+import { getDisplayName, getModDevelopers, getModHref, getModsSafe, isListedMod } from "@/lib/mods"
 
 export const revalidate = 3600
 
@@ -19,7 +19,7 @@ export default async function ModsIndexPage() {
       name: mod.name,
       href: getModHref(mod),
       uploader: getModDevelopers(mod)
-        .map((dev) => dev.cachedUsername)
+        .map(getDisplayName)
         .filter(Boolean)
         .join(", "),
       version: mod.version,

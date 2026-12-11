@@ -69,7 +69,9 @@ async function teamLinks(mods: Mod[], id: string): Promise<{ members?: TeamMembe
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { developer, devMods } = await findDeveloper(decodeId((await params).id))
-  const { name, isTeam } = getDeveloperInfo(devMods, developer?.id ?? "")
+  const info = getDeveloperInfo(devMods, developer?.id ?? "")
+  const name = info.displayName || info.name
+  const isTeam = info.isTeam
   if (developer && name) {
     return {
       title: name,

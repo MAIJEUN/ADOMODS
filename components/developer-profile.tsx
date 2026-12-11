@@ -88,7 +88,9 @@ export default function DeveloperProfile({
   // Their name and avatar on their newest mod (they may be one of several developers there)
   const latest = developerMods[0]
   const info = useMemo(() => getDeveloperInfo(developerMods, developerId), [developerMods, developerId])
-  const name = info.name || developerId
+  const name = info.displayName || info.name || developerId
+  // The handle under a nickname, since that's what people know them by on Discord
+  const handle = !info.isTeam && info.displayName && info.name && info.displayName.toLowerCase() !== info.name.toLowerCase() ? info.name : null
   const avatarMod = info.avatar
   const firstUpload = developerMods[developerMods.length - 1]?.uploadedTimestamp
   const discordProfileUrl = /^\d+$/.test(developerId) ? `https://discord.com/users/${developerId}` : null
@@ -140,6 +142,7 @@ export default function DeveloperProfile({
                   </Badge>
                 )}
               </h1>
+              {handle && <p className="-mt-1 text-sm text-muted-foreground">@{handle}</p>}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                 <span className="flex items-center gap-1.5">
                   <Package className="h-4 w-4" />

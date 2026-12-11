@@ -1,11 +1,11 @@
-import { getModDevelopers, type Mod } from "@/lib/mods"
+import { getDisplayName, getModDevelopers, type Mod } from "@/lib/mods"
 
 // Uploaders' names by Discord user ID, gathered from the mod lists the page has loaded, so a mention of
 // someone who uploaded a mod can show their name. Other mentions can only show the ID.
 const names = new Map<string, string>()
 
 export function rememberUploaderNames(mods: Mod[]) {
-  for (const dev of mods.flatMap(getModDevelopers)) if (dev.user && dev.cachedUsername) names.set(dev.user, dev.cachedUsername)
+  for (const dev of mods.flatMap(getModDevelopers)) if (dev.user && dev.cachedUsername) names.set(dev.user, getDisplayName(dev)!)
 }
 
 export function rememberNames(entries: Record<string, string>) {
@@ -21,7 +21,7 @@ export function getMentionedUploaderNames(text: string | undefined, mods: Mod[])
   const ids = new Set(Array.from(text?.matchAll(USER_MENTION) ?? [], (match) => match[1]))
   const found: Record<string, string> = {}
   for (const dev of mods.flatMap(getModDevelopers)) {
-    if (dev.user && dev.cachedUsername && ids.has(dev.user) && !found[dev.user]) found[dev.user] = dev.cachedUsername
+    if (dev.user && dev.cachedUsername && ids.has(dev.user) && !found[dev.user]) found[dev.user] = getDisplayName(dev)!
   }
   return found
 }

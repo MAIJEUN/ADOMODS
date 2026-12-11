@@ -25,6 +25,7 @@ interface ModlistUser {
 const userRef = (user: ModlistUser): DeveloperRef => ({
   user: discordIdOf(user.avatar) ?? `modlist:${user._id}`,
   cachedUsername: user.username ?? undefined,
+  displayName: user.globalName || undefined,
   cachedAvatar: user.avatar ?? undefined,
 })
 

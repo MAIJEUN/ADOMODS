@@ -18,7 +18,7 @@ type DeveloperSort = "mods" | "recent" | "name"
 const SORTERS: Record<DeveloperSort, (a: Developer, b: Developer) => number> = {
   mods: (a, b) => b.modCount - a.modCount || (b.latestUpload || 0) - (a.latestUpload || 0),
   recent: (a, b) => (b.latestUpload || 0) - (a.latestUpload || 0),
-  name: (a, b) => a.name.localeCompare(b.name, "ko"),
+  name: (a, b) => a.displayName.localeCompare(b.displayName, "ko"),
 }
 
 export default function DevelopersList({ initialMods }: { initialMods?: Mod[] }) {
@@ -31,7 +31,11 @@ export default function DevelopersList({ initialMods }: { initialMods?: Mod[] })
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     return developers
-      .filter((dev) => !q || matchesQuery(dev.name.toLowerCase(), toChosungKey(dev.name), q))
+      .filter(
+        (dev) =>
+          !q ||
+          matchesQuery(`${dev.displayName} ${dev.name}`.toLowerCase(), toChosungKey(`${dev.displayName} ${dev.name}`), q),
+      )
       .sort(SORTERS[sortBy])
   }, [developers, query, sortBy])
 
@@ -93,7 +97,7 @@ export default function DevelopersList({ initialMods }: { initialMods?: Mod[] })
               <DeveloperAvatar mod={dev.avatarMod} size="lg" />
               <div className="min-w-0 space-y-1">
                 <p className="flex min-w-0 items-center gap-2">
-                  <span className="truncate text-lg font-semibold">{dev.name}</span>
+                  <span className="truncate text-lg font-semibold">{dev.displayName}</span>
                   {dev.isTeam && (
                     <Badge variant="outline" className="shrink-0 rounded-full px-2 text-[11px]">
                       {t("dev.team")}
