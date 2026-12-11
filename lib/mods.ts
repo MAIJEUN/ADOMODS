@@ -74,7 +74,8 @@ export interface ModlistInfo {
   branch?: string
   defaultBranch?: string
   // Branches with published versions, when there's more than one
-  branches?: { id: string; name: string; beta?: boolean }[]
+  // modlist.org branches; `synced` is the branch one also takes newer releases from
+  branches?: { id: string; name: string; beta?: boolean; synced?: string }[]
 }
 
 export interface ModVersion {

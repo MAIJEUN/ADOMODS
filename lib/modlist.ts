@@ -56,7 +56,15 @@ export interface ModlistMod {
   communityUrl?: string
   isApproved?: boolean
   defaultBranchId?: string | null
-  branches?: { _id: string; name: string; isBeta?: boolean; isDefault?: boolean; position?: number }[]
+  branches?: {
+    _id: string
+    name: string
+    isBeta?: boolean
+    isDefault?: boolean
+    position?: number
+    // Also offers the newer releases of this branch (see syncChain)
+    syncedBranchId?: string | null
+  }[]
   versions?: ModlistVersion[]
   latestVersion?: ModlistVersion | null
 }
@@ -121,7 +129,30 @@ const defaultBranchOf = (mod: ModlistMod, versions = approvedVersions(mod)) => {
   return versions[0]?.branchId ?? branch
 }
 
-const inBranch = (v: ModlistVersion, branch: string | undefined) => !branch || !v.branchId || v.branchId === branch
+// A version without a branch belongs to the default one, as modlist.org files it
+const branchOfVersion = (mod: ModlistMod, v: ModlistVersion) => v.branchId ?? mod.defaultBranchId ?? undefined
+
+// A branch and the branches it syncs from, in turn (modlist.org's branchSyncChain): a synced branch offers
+// their releases too, e.g. an alpha channel that also gets each stable release
+function syncChain(mod: ModlistMod, branch: string | undefined): Set<string> {
+  const seen = new Set<string>()
+  const next = new Map((mod.branches ?? []).map((b) => [b._id, b.syncedBranchId ?? undefined]))
+  for (let id = branch; id && !seen.has(id); id = next.get(id)) seen.add(id)
+  return seen
+}
+
+// A version string on a branch, as modlist.org finds it: on that branch itself, then on the branches it
+// syncs from, then (with no branch asked for) anywhere
+function findVersion(mod: ModlistMod, versions: ModlistVersion[], version: string, branch: string | undefined) {
+  const target = branch ?? defaultBranchOf(mod, versions)
+  const chain = syncChain(mod, target)
+  const named = versions.filter((v) => v.version === version)
+  return (
+    named.find((v) => branchOfVersion(mod, v) === target) ??
+    named.find((v) => chain.has(branchOfVersion(mod, v) ?? "")) ??
+    (branch ? undefined : named[0])
+  )
+}
 
 // The mod's current version: the newest upload on any branch (a beta newer than the stable release wins)
 const latestVersionOf = (mod: ModlistMod) => approvedVersions(mod)[0]
@@ -157,8 +188,11 @@ function branchesOf(mod: ModlistMod): NonNullable<Mod["modlist"]>["branches"] {
   const versions = approvedVersions(mod)
   const branches = [...(mod.branches ?? [])]
     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
-    .filter((b) => versions.some((v) => v.branchId === b._id))
-    .map((b) => ({ id: b._id, name: b.name, beta: !!b.isBeta || undefined }))
+    .filter((b) => {
+      const chain = syncChain(mod, b._id)
+      return versions.some((v) => chain.has(branchOfVersion(mod, v) ?? ""))
+    })
+    .map((b) => ({ id: b._id, name: b.name, beta: !!b.isBeta || undefined, synced: b.syncedBranchId ?? undefined }))
   return branches.length > 1 ? branches : undefined
 }
 
@@ -187,7 +221,7 @@ const toVersions = (mod: ModlistMod): ModVersion[] =>
     version: v.version,
     uploadedTimestamp: timestamp(v.createdAt),
     source: "modlist" as const,
-    branch: v.branchId ?? undefined,
+    branch: branchOfVersion(mod, v),
   }))
 
 // A modlist.org mod as a list entry of its own (no bot entry to merge into)
@@ -318,9 +352,8 @@ export async function fetchModlistChangelog(slug: string, version: string, branc
   })
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`modlist.org returned ${response.status}`)
-  const data = (await response.json()) as { mod?: ModlistMod }
-  const versions = data.mod?.versions ?? []
-  const entry = versions.find((v) => v.version === version && inBranch(v, branch)) ?? versions.find((v) => v.version === version)
+  const mod = (await response.json() as { mod?: ModlistMod }).mod
+  const entry = mod && findVersion(mod, approvedVersions(mod), version, branch)
   return entry?.changelog?.trim() || null
 }
 
@@ -341,12 +374,13 @@ export async function resolveModlistDownload(slug: string, version?: string, bra
   const data = (await response.json()) as { mod?: ModlistMod; latestVersion?: ModlistVersion | null }
   const mod = data.mod
   const versions = mod ? approvedVersions(mod) : []
-  const target = version
-    ? (versions.find((v) => v.version === version && inBranch(v, branch ?? (mod ? defaultBranchOf(mod) : undefined))) ??
-      versions.find((v) => v.version === version))
-    : branch
-      ? versions.find((v) => inBranch(v, branch))
-      : mod && latestVersionOf(mod)
+  const target = !mod
+    ? undefined
+    : version
+      ? findVersion(mod, versions, version, branch)
+      : branch
+        ? versions.find((v) => syncChain(mod, branch).has(branchOfVersion(mod, v) ?? ""))
+        : latestVersionOf(mod)
   if (!mod || !target) return { files: [], sourceUrl, note: "noLink" as const }
 
   const files = (target.files ?? []).map((file) => {
