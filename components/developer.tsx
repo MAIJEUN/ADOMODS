@@ -14,7 +14,15 @@ const AVATAR_SIZES = {
 
 // The stored avatar first, then the current one from Discord (/api/avatar), then the initial. The stored
 // avatar hash is from when the mod was posted and stops loading once the developer changes their avatar.
-export function DeveloperAvatar({ mod, size = "sm" }: { mod: DeveloperRef; size?: keyof typeof AVATAR_SIZES }) {
+export function DeveloperAvatar({
+  mod,
+  size = "sm",
+  className,
+}: {
+  mod: DeveloperRef
+  size?: keyof typeof AVATAR_SIZES
+  className?: string
+}) {
   const sources = useMemo(() => {
     const stored = getAvatarUrl(mod)
     // Only Discord user IDs can be looked up (teams and modlist.org-only accounts can't)
@@ -30,7 +38,7 @@ export function DeveloperAvatar({ mod, size = "sm" }: { mod: DeveloperRef; size?
   }, [fail])
   const name = mod.cachedUsername || "?"
   // Teams show their logo in a rounded square, people in a circle
-  const sizeClass = `${AVATAR_SIZES[size]} ${mod.isTeam ? (size === "lg" ? "rounded-2xl" : "rounded-md") : "rounded-full"}`
+  const sizeClass = `${AVATAR_SIZES[size]} ${mod.isTeam ? (size === "lg" ? "rounded-2xl" : "rounded-md") : "rounded-full"} ${className ?? ""}`
 
   if (!src) {
     return (
@@ -68,22 +76,31 @@ export function DeveloperLink({ mod, className }: { mod: DeveloperRef; className
   )
 }
 
-// A mod's developers on a card: the first one, then "+N" for the rest (named in the tooltip)
+// Avatars shown overlapping on a card before the rest are counted
+const STACK_MAX = 3
+
+// A mod's developers on a card: their avatars overlapping, the first one's name, and "+N" for the others
+// (everyone is named in the tooltip)
 export function DeveloperSummary({ mod, className }: { mod: Mod; className?: string }) {
-  const [first, ...rest] = getModDevelopers(mod)
+  const developers = getModDevelopers(mod)
+  const [first] = developers
   if (!first?.cachedUsername) return null
+  const others = developers.length - 1
   return (
     <>
-      <DeveloperAvatar mod={first} />
+      <span
+        className="flex shrink-0 items-center -space-x-1.5"
+        title={developers.map((dev) => dev.cachedUsername).filter(Boolean).join(", ")}
+      >
+        {developers.slice(0, STACK_MAX).map((dev, index) => (
+          // Earlier developers sit on top
+          <span key={dev.user ?? index} className="relative flex" style={{ zIndex: STACK_MAX - index }}>
+            <DeveloperAvatar mod={dev} className={developers.length > 1 ? "ring-2 ring-card" : undefined} />
+          </span>
+        ))}
+      </span>
       <DeveloperLink mod={first} className={className} />
-      {rest.length > 0 && (
-        <span
-          className="shrink-0 rounded-full bg-muted px-1.5 text-[11px] leading-5 text-muted-foreground"
-          title={rest.map((dev) => dev.cachedUsername).join(", ")}
-        >
-          +{rest.length}
-        </span>
-      )}
+      {others > 0 && <span className="shrink-0 text-muted-foreground">+{others}</span>}
     </>
   )
 }

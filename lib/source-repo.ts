@@ -29,6 +29,18 @@ function toRepoUrl(raw: string): string | null {
   return null
 }
 
+// The uploader's own source link on modlist.org can be on any host (a self-hosted Gitea, ...): kept as the
+// repository it names, or as given when it isn't owner/repo shaped
+function toGivenRepoUrl(raw: string): string | null {
+  const known = toRepoUrl(raw)
+  if (known) return known
+  const safe = safeExternalUrl(raw)
+  if (!safe) return null
+  const url = new URL(safe)
+  const [owner, repo] = url.pathname.split("/").filter(Boolean)
+  return owner && repo ? `${url.origin}/${owner}/${repo.replace(/\.git$/, "")}` : safe.replace(/\/$/, "")
+}
+
 const REPO_LINK = /https?:\/\/(?:www\.)?(?:github\.com|gitlab\.com|codeberg\.org)\/[^\s()<>[\]"'`|*]+/gi
 
 export interface SourceRepo {
@@ -48,21 +60,21 @@ export function getSourceRepos(mod: Mod): SourceRepo[] {
   // parsedDownload first: it follows renamed repositories (OrbitRender was ADOFAIRenderer)
   const candidates = [
     // The repository the uploader gave on modlist.org
-    { link: mod.modlist?.sourceUrl ?? "", fromDownload: false },
+    { link: mod.modlist?.sourceUrl ?? "", fromDownload: false, given: true },
     ...[mod.parsedDownload, mod.download].map((link) => ({ link: link ?? "", fromDownload: true })),
     ...(mod.description?.match(REPO_LINK) ?? []).map((link) => ({ link, fromDownload: false })),
   ]
   const repos: SourceRepo[] = []
   const seen = new Set<string>()
-  for (const { link, fromDownload } of candidates) {
-    const url = toRepoUrl(link)
+  for (const { link, fromDownload, given } of candidates as { link: string; fromDownload: boolean; given?: boolean }[]) {
+    const url = given ? toGivenRepoUrl(link) : toRepoUrl(link)
     if (!url) continue
     // GitHub and GitLab paths aren't case-sensitive
     const key = url.replace("https://", "").toLowerCase()
     if (LOADER_REPOS.has(key) || seen.has(key)) continue
     seen.add(key)
     const { host, pathname } = new URL(url)
-    repos.push({ url, name: pathname.slice(1), host, fromDownload })
+    repos.push({ url, name: pathname.slice(1) || host, host, fromDownload })
   }
   return repos
 }
