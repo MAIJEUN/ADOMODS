@@ -4,5 +4,6 @@
     "deploymentEnabled": {
       "claude/*": false
     }
-  }
+  },
+  "ignoreCommand": "[ \"$VERCEL_ENV\" != \"production\" ]"
 }

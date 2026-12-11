@@ -76,7 +76,7 @@ export default function RootLayout({
         <NavigationTracker />
         <div className="min-h-screen bg-background">
           <header className="sticky top-0 z-50 border-b border-border bg-background/80 backdrop-blur-sm">
-            <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 flex h-14 items-center justify-between gap-4 sm:h-15">
+            <div className="mx-auto w-full max-w-[87.5rem] px-4 sm:px-6 flex h-14 items-center justify-between gap-4 sm:h-15">
               <Link href="/" className="flex items-center gap-2.5">
                 <Image src="/logo.png" alt="" width={28} height={28} className="h-7 w-7 object-contain" />
                 {/* Not a heading: each page has its own h1 */}
@@ -88,7 +88,7 @@ export default function RootLayout({
             </div>
           </header>
 
-          <main className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-8">{children}</main>
+          <main className="mx-auto w-full max-w-[87.5rem] px-4 sm:px-6 py-8">{children}</main>
 
           <SiteFooter />
         </div>

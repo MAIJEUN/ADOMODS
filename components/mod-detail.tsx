@@ -394,7 +394,7 @@ function ModDetailDialogContent({ mod }: { mod: Mod }) {
   const { t } = useT()
 
   return (
-    <DialogContent className="flex max-h-[90vh] w-[95vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-6xl">
+    <DialogContent className="flex max-h-[90vh] w-[95vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-7xl">
       <DialogHeader className="flex-shrink-0 border-b border-border px-6 py-4 pr-12 text-left">
         <DialogTitle className="flex items-center gap-3 text-2xl">
           <ModLogo mod={mod} className="h-8 w-8" />
