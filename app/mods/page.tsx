@@ -1,7 +1,8 @@
 import type { Metadata } from "next"
 import ModIndex from "@/components/mod-index"
 import { stripDiscordEmoji } from "@/lib/discord-markdown"
-import { getDisplayName, getModDevelopers, getModHref, getModsSafe, isListedMod } from "@/lib/mods"
+import { getDisplayName, getModDevelopers, getModHref, isListedMod } from "@/lib/mods"
+import { getModsSafe } from "@/lib/mods-server"
 
 export const revalidate = 3600
 

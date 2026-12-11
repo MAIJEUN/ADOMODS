@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { fetchAllMods } from "@/lib/mods"
+import { fetchAllMods } from "@/lib/mods-server"
 
 export async function GET() {
   try {

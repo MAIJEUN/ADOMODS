@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import ModsList from "@/components/mods-list"
-import { getModsSafe } from "@/lib/mods"
+import { getModsSafe } from "@/lib/mods-server"
 import { siteUrl } from "@/lib/site"
 
 // Rendered with data on the server and regenerated at most hourly, like the mod data it shows (lib/mods.ts)

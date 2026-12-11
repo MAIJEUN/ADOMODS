@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next"
-import { getDevelopers, getModHref, getModsSafe, isListedMod } from "@/lib/mods"
+import { getDevelopers, getModHref, isListedMod } from "@/lib/mods"
+import { getModsSafe } from "@/lib/mods-server"
 import { siteUrl } from "@/lib/site"
 
 export const revalidate = 3600

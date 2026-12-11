@@ -1,7 +1,8 @@
 import type { Metadata } from "next"
 import { notFound, permanentRedirect } from "next/navigation"
 import DeveloperProfile from "@/components/developer-profile"
-import { getDeveloperInfo, getDevelopers, getModsSafe, isModOfDeveloper, resolveDeveloper, type Mod } from "@/lib/mods"
+import { getDeveloperInfo, getDevelopers, isModOfDeveloper, resolveDeveloper, type Mod } from "@/lib/mods"
+import { getModsSafe } from "@/lib/mods-server"
 import { fetchModlistTeam, fetchModlistTeams, type TeamLink, type TeamMemberLink } from "@/lib/modlist"
 
 type Props = { params: Promise<{ id: string }> }
