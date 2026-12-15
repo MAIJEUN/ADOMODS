@@ -24,6 +24,7 @@ import {
   type Mod,
   type ModSource,
 } from "@/lib/mods"
+import { trackOnce } from "@/lib/track"
 import { useT } from "@/lib/use-lang"
 import { isPlainClick, ModCard, useMods } from "@/components/mod-card"
 import { useModDialog } from "@/components/mod-detail"
@@ -145,6 +146,14 @@ export default function ModsList({ initialMods }: { initialMods?: Mod[] }) {
     const timer = setTimeout(() => {
       setDebouncedSearch(searchQuery)
     }, 300)
+    return () => clearTimeout(timer)
+  }, [searchQuery])
+
+  // Counts what people search for, once they've stopped typing (lib/track.ts)
+  useEffect(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (q.length < 2) return
+    const timer = setTimeout(() => trackOnce(`search:${q}`, { type: "search", q }), 1500)
     return () => clearTimeout(timer)
   }, [searchQuery])
 

@@ -10,6 +10,8 @@ import {
   TranslationRateLimitError,
 } from "@/lib/translate"
 import { siteUrl } from "@/lib/site"
+import { record } from "@/lib/stats"
+import { getModKey } from "@/lib/mods"
 
 // Every Vercel deployment stays reachable at its own URL, and the public repository lists them all, so an
 // old deployment would keep translating with whatever code and key it was built with. In production only
@@ -95,6 +97,11 @@ export async function GET(request: NextRequest) {
     if ("failed" in outcome) {
       return NextResponse.json({ error: "Translation failed" }, { status: 422, headers: noStore })
     }
+    // Counted for the admin page: languages asked for, mods, and how many the model had to make
+    await record({
+      day: { [`tr:${lang}`]: 1, ...(outcome.fresh && { trnew: 1 }) },
+      mod: listed ? { kind: "tr", key: getModKey(listed) } : undefined,
+    })
     // Private: a shared CDN copy would be served to requests that skip the checks above
     return NextResponse.json(
       { text: outcome.text },
