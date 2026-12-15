@@ -96,6 +96,7 @@ export function InfoTab() {
           type="button"
           aria-expanded={open}
           aria-controls="info-panel"
+          data-track="info-tab"
           onClick={() => setOpen((value) => !value)}
           onPointerEnter={openSoon}
           className="pointer-events-auto flex h-9 items-center gap-1.5 rounded-t-lg border border-b-0 border-border bg-card px-4 text-xs font-medium text-muted-foreground shadow-lg hover:text-foreground"
@@ -107,6 +108,7 @@ export function InfoTab() {
 
         <div
           id="info-panel"
+          data-track-area="info-tab"
           // Hidden panel's links shouldn't be reachable by Tab
           inert={!open}
           className="pointer-events-auto max-h-[70vh] w-full overflow-y-auto rounded-t-xl border border-b-0 border-border bg-card shadow-2xl"

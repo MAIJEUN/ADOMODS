@@ -86,7 +86,7 @@ export function DownloadButton({
   if (plan.kind !== "resolve") {
     return (
       <Button {...buttonProps} className={className} asChild>
-        <a href={plan.url} target="_blank" rel="noopener noreferrer" onClick={countClick}>
+        <a href={plan.url} target="_blank" rel="noopener noreferrer" onClick={countClick} data-track-area="download">
           {label}
         </a>
       </Button>
@@ -127,7 +127,7 @@ export function DownloadButton({
 
       <Dialog open={picker !== null} onOpenChange={(open) => !open && setPicker(null)}>
         {picker && (
-          <DialogContent className="sm:max-w-lg max-h-[80vh] flex flex-col">
+          <DialogContent className="sm:max-w-lg max-h-[80vh] flex flex-col" data-track-area="download-picker">
             <DialogHeader>
               <DialogTitle>{picker.files.length > 0 ? t("download.pick") : t("download.notFound")}</DialogTitle>
               <DialogDescription>

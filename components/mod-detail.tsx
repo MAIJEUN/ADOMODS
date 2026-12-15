@@ -55,7 +55,7 @@ function ModDetailMain({ mod, versionState }: { mod: Mod; versionState: ModVersi
             <TranslateButton translation={translation} />
           </div>
           <TranslationNotice translation={translation} />
-          <div className={translation.loading ? "opacity-60" : undefined}>
+          <div className={translation.loading ? "opacity-60" : undefined} data-track-area="description">
             {/* Bot entries are Discord Markdown; mods only on modlist.org are GitHub Markdown */}
             {showsModlistData(mod) ? (
               <GithubMarkdown text={translation.text ?? mod.description} repo={mod.modlist?.sourceUrl} />
@@ -121,7 +121,7 @@ function ChangelogSection({ mod, changelog, branch }: { mod: Mod; changelog: str
         <TranslateButton translation={translation} />
       </div>
       <TranslationNotice translation={translation} />
-      <div className={translation.loading ? "opacity-60" : undefined}>
+      <div className={translation.loading ? "opacity-60" : undefined} data-track-area="changelog">
         <GithubMarkdown text={translation.text ?? changelog} repo={mod.modlist?.sourceUrl} breaks />
       </div>
     </section>
@@ -158,6 +158,7 @@ function CopyLinkButton({ mod, className }: { mod: Mod; className?: string }) {
     <Button
       variant="outline"
       className={className}
+      data-track="copy-link"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(`${window.location.origin}${getModHref(mod)}`)
@@ -305,6 +306,7 @@ function SourceLink({ repos, modKey }: { repos: SourceRepo[]; modKey: string }) 
     <>
       <button
         type="button"
+        data-track="source-picker"
         onClick={() => setOpen(true)}
         className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
       >
@@ -314,7 +316,7 @@ function SourceLink({ repos, modKey }: { repos: SourceRepo[]; modKey: string }) 
         <ChevronRight aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="flex max-h-[80vh] flex-col sm:max-w-lg">
+        <DialogContent className="flex max-h-[80vh] flex-col sm:max-w-lg" data-track-area="detail-links">
           <DialogHeader>
             <DialogTitle>{t("detail.sourcePick")}</DialogTitle>
             <DialogDescription>{t("detail.sourcePickHint")}</DialogDescription>
@@ -397,7 +399,7 @@ function ModDetailMeta({ latestMod, mod }: { latestMod: Mod; mod: Mod }) {
 
       {(sourceRepos.length > 0 || discordUrl || modlistUrl) && (
         <SidebarSection title={t("detail.links")}>
-          <div className="-mx-2">
+          <div className="-mx-2" data-track-area="detail-links">
             {sourceRepos.length > 0 && <SourceLink repos={sourceRepos} modKey={getModKey(latestMod)} />}
             {modlistUrl && <ExternalRow href={modlistUrl} icon={<Globe className="h-4 w-4" />} label={t("detail.modlist")} />}
             {discordUrl && (

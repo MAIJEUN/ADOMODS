@@ -56,12 +56,12 @@ export function HorizontalScroller({ children, className }: { children: ReactNod
       )}
 
       {canLeft && (
-        <button type="button" aria-label={t("common.scrollLeft")} onClick={() => scrollByPage(-1)} className={`${arrowClass} -left-3`}>
+        <button type="button" data-track="scroll-arrow" aria-label={t("common.scrollLeft")} onClick={() => scrollByPage(-1)} className={`${arrowClass} -left-3`}>
           <ChevronLeft className="h-4 w-4" />
         </button>
       )}
       {canRight && (
-        <button type="button" aria-label={t("common.scrollRight")} onClick={() => scrollByPage(1)} className={`${arrowClass} -right-3`}>
+        <button type="button" data-track="scroll-arrow" aria-label={t("common.scrollRight")} onClick={() => scrollByPage(1)} className={`${arrowClass} -right-3`}>
           <ChevronRight className="h-4 w-4" />
         </button>
       )}

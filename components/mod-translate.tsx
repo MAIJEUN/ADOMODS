@@ -81,6 +81,7 @@ export function TranslateButton({ translation }: { translation: DescriptionTrans
       variant="ghost"
       size="sm"
       className="ml-auto h-7 gap-1.5 px-2 text-xs font-normal text-muted-foreground"
+      data-track="translate"
       onClick={translation.toggle}
     >
       {translation.loading ? (
