@@ -19,7 +19,7 @@ export function AdminSetup() {
   const [result, setResult] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const error =
-    password && password.length < 12 ? "12자 이상으로 정해 주세요." : again && again !== password ? "두 번 입력한 값이 달라요." : null
+    password && password.length < 8 ? "8자 이상으로 정해 주세요." : again && again !== password ? "두 번 입력한 값이 달라요." : null
 
   async function generate() {
     setBusy(true)
@@ -43,7 +43,7 @@ export function AdminSetup() {
         비밀번호는 이 브라우저 안에서만 해시로 바뀌고 서버로 보내지지 않아요. 나온 두 줄을 Vercel 환경변수에 넣고 다시
         배포하면 돼요.
       </p>
-      <Input type="password" autoComplete="new-password" placeholder="관리자 비밀번호 (12자 이상)" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <Input type="password" autoComplete="new-password" placeholder="관리자 비밀번호 (8자 이상)" value={password} onChange={(e) => setPassword(e.target.value)} />
       <Input type="password" autoComplete="new-password" placeholder="한 번 더" value={again} onChange={(e) => setAgain(e.target.value)} />
       {error && <p className="text-sm text-destructive">{error}</p>}
       <Button type="button" disabled={busy || !!error || !password || password !== again} onClick={generate}>
