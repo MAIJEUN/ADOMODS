@@ -53,6 +53,9 @@ export interface ModlistMod {
   collaboratorIds?: (ModlistUser | string)[]
   // Slugs of the mods it needs
   dependencies?: string[]
+  // Download count and staff pick (used by the admin stats page)
+  downloads?: number
+  isFeatured?: boolean
   logo?: string
   sourceUrl?: string
   communityUrl?: string
