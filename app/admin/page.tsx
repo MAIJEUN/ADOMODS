@@ -2,6 +2,10 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import type { ReactNode } from "react"
 import { AdminSetup } from "@/components/admin-setup"
+import { AdminTimezone } from "@/components/admin-timezone"
+import { TIMEZONE_COOKIE } from "@/lib/timezone-cookie"
+import { cookies } from "next/headers"
+import { validTimeZone } from "@/lib/stats"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { adminEnabled, discordLoginEnabled, getAdminSession, passwordLoginEnabled } from "@/lib/admin-auth"
@@ -32,8 +36,16 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const session = await getAdminSession()
   if (!session) return <AdminLogin error={error ? (ERRORS[error] ?? "로그인하지 못했어요.") : undefined} />
   const days = RANGES.includes(Number(range)) ? Number(range) : 30
-  const [stats, site] = await Promise.all([getAdminStats(), getSiteStats(days)])
-  return <AdminDashboard stats={stats} site={site} days={days} via={session.via} />
+  // The device's timezone (components/admin-timezone.tsx); Korea's until the page has told us
+  const deviceZone = validTimeZone(decodeURIComponent((await cookies()).get(TIMEZONE_COOKIE)?.value ?? ""))
+  const timeZone = deviceZone ?? "Asia/Seoul"
+  const [stats, site] = await Promise.all([getAdminStats(), getSiteStats(days, timeZone)])
+  return (
+    <>
+      <AdminTimezone current={deviceZone} />
+      <AdminDashboard stats={stats} site={site} days={days} via={session.via} timeZone={timeZone} />
+    </>
+  )
 }
 
 function AdminLogin({ error }: { error?: string }) {
@@ -68,8 +80,8 @@ function AdminLogin({ error }: { error?: string }) {
 }
 
 const number = (n: number) => n.toLocaleString("ko-KR")
-const dateTime = (t?: number) =>
-  t ? new Date(t).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" }) : "—"
+const dateTime = (t: number | undefined, timeZone: string) =>
+  t ? new Date(t).toLocaleString("ko-KR", { timeZone, dateStyle: "medium", timeStyle: "short" }) : "—"
 const ago = (t?: number) => {
   if (!t) return ""
   const minutes = Math.round((Date.now() - t) / 60_000)
@@ -133,7 +145,7 @@ function Status({ ok, children }: { ok: boolean; children: ReactNode }) {
   )
 }
 
-function SourceRow({ name, check }: { name: string; check: SourceCheck }) {
+function SourceRow({ name, check, timeZone }: { name: string; check: SourceCheck; timeZone: string }) {
   const behind = check.liveCount !== undefined && check.liveCount !== check.cachedCount
   return (
     <div className="space-y-1 border-b pb-3 last:border-0 last:pb-0">
@@ -148,7 +160,7 @@ function SourceRow({ name, check }: { name: string; check: SourceCheck }) {
         {behind && " (다음 갱신 때 반영)"}
       </p>
       <p className="text-xs text-muted-foreground">
-        원본 최근 갱신 {dateTime(check.newest)}
+        원본 최근 갱신 {dateTime(check.newest, timeZone)}
       </p>
       {check.error && <p className="text-xs break-all text-destructive">{check.error}</p>}
     </div>
@@ -187,7 +199,19 @@ function MonthlyUploads({ months }: { months: AdminStats["months"] }) {
   )
 }
 
-function AdminDashboard({ stats, site, days, via }: { stats: AdminStats; site: SiteStats; days: number; via: string }) {
+function AdminDashboard({
+  stats,
+  site,
+  days,
+  via,
+  timeZone,
+}: {
+  stats: AdminStats
+  site: SiteStats
+  days: number
+  via: string
+  timeZone: string
+}) {
   const { totals, health } = stats
   return (
     <div className="space-y-6 py-6">
@@ -195,7 +219,7 @@ function AdminDashboard({ stats, site, days, via }: { stats: AdminStats; site: S
         <div>
           <h1 className="text-2xl font-bold">통계</h1>
           <p className="text-xs text-muted-foreground">
-            {dateTime(stats.generatedAt)} 기준 · {via === "password" ? "비밀번호" : "디스코드"}로 로그인함
+            {dateTime(stats.generatedAt, timeZone)} 기준 ({timeZone}) · {via === "password" ? "비밀번호" : "디스코드"}로 로그인함
           </p>
         </div>
         <form action="/api/admin/logout" method="post">
@@ -288,8 +312,8 @@ function AdminDashboard({ stats, site, days, via }: { stats: AdminStats; site: S
         </Section>
         <Section title="운영 상태" className="md:col-span-2">
           <div className="space-y-3 text-sm">
-            <SourceRow name="ADOFAI.gg 봇 API" check={health.bot} />
-            <SourceRow name="modlist.org API" check={health.modlist} />
+            <SourceRow name="ADOFAI.gg 봇 API" check={health.bot} timeZone={timeZone} />
+            <SourceRow name="modlist.org API" check={health.modlist} timeZone={timeZone} />
             <div className="grid gap-2 sm:grid-cols-2">
               <div>
                 <p className="font-medium">디스코드 닉네임</p>
@@ -334,6 +358,52 @@ function AdminDashboard({ stats, site, days, via }: { stats: AdminStats; site: S
 }
 
 const LANG_NAMES: Record<string, string> = { ko: "한국어", en: "English", zh: "中文", ja: "日本語", fr: "Français" }
+const CLICK_NAMES: Record<string, string> = {
+  "copy-link": "링크 복사",
+  "copy-discord-handle": "디스코드 아이디 복사",
+  "info-tab": "정보 탭 열기",
+  translate: "번역 버튼",
+  branch: "브랜치 선택",
+  "version-select": "버전 선택 열기",
+  "version-latest": "최신 버전으로",
+  "source-picker": "소스 저장소 목록",
+  "search-clear": "검색어 지우기",
+  "filter-favorites": "별표 필터",
+  "filter-source": "출처 필터",
+  "filter-developer": "개발자 필터",
+  "filter-developer-clear": "개발자 필터 해제",
+  "filter-reset": "필터 초기화",
+  sort: "모드 정렬",
+  "dev-sort": "개발자 정렬",
+  "scroll-top": "맨 위로",
+  back: "뒤로",
+  "scroll-arrow": "가로 스크롤 화살표",
+}
+const AREA_NAMES: Record<string, string> = {
+  description: "모드 설명 안 링크",
+  changelog: "변경 내역 안 링크",
+  "detail-links": "상세 페이지 링크 목록",
+  download: "다운로드 버튼",
+  "download-picker": "다운로드 파일 선택",
+  footer: "푸터",
+  "info-tab": "정보 탭",
+  home: "홈 (기타)",
+  mods: "모드 목록 (기타)",
+  mod: "모드 상세 (기타)",
+  developers: "개발자 목록 (기타)",
+  developer: "개발자 페이지 (기타)",
+  other: "기타",
+}
+const DEVICE_NAMES: Record<string, string> = { mobile: "모바일", desktop: "데스크톱", tablet: "태블릿" }
+const regionNames = new Intl.DisplayNames(["ko"], { type: "region" })
+const countryName = (code: string) => {
+  try {
+    return code === "??" ? "알 수 없음" : (regionNames.of(code) ?? code)
+  } catch {
+    return code
+  }
+}
+
 const PAGE_NAMES: Record<string, string> = {
   home: "홈",
   mods: "모드 목록",
@@ -406,6 +476,38 @@ function DailyVisitors({ daily }: { daily: { date: string; visitors: number; pag
   )
 }
 
+// Page views by hour of day: one series; the busiest hour is labeled, every hour on hover
+function HourChart({ byHour }: { byHour: number[] }) {
+  const max = Math.max(1, ...byHour)
+  const peak = byHour.indexOf(max)
+  return (
+    <div>
+      <div className="flex h-28 items-end gap-px border-b border-border/60" role="img" aria-label="시간대별 페이지뷰">
+        {byHour.map((count, hour) => (
+          <div key={hour} className="group relative flex h-full flex-1 flex-col justify-end" title={`${hour}시: ${count}회`}>
+            <span
+              className={`mb-1 text-center text-[10px] tabular-nums text-muted-foreground ${hour === peak && count > 0 ? "" : "opacity-0 group-hover:opacity-100"}`}
+            >
+              {count}
+            </span>
+            <div
+              className="mx-auto w-full max-w-5 rounded-t bg-primary/80 group-hover:bg-primary"
+              style={{ height: `${(count / max) * 100}%`, minHeight: count ? 2 : 0 }}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="mt-1 flex gap-px">
+        {byHour.map((_, hour) => (
+          <span key={hour} className="flex-1 text-center text-[10px] text-muted-foreground tabular-nums">
+            {hour % 3 === 0 ? hour : ""}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function SiteStatsSection({ site, days }: { site: SiteStats; days: number }) {
   const header = (
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -449,21 +551,68 @@ function SiteStatsSection({ site, days }: { site: SiteStats; days: number }) {
   return (
     <div className="space-y-4">
       {header}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Tile label="방문자" value={number(totals.visitors)} note={`페이지뷰 ${number(totals.pageViews)}회`} />
-        <Tile label="다운로드 클릭" value={number(totals.downloads)} note={`검색 ${number(totals.searches)}회`} />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <Tile label="방문자" value={number(totals.visitors)} note={`방문 ${number(totals.visits)}회`} />
+        <Tile
+          label="페이지뷰"
+          value={number(totals.pageViews)}
+          note={totals.visits ? `방문당 ${(totals.pageViews / totals.visits).toFixed(1)}쪽` : undefined}
+        />
+        <Tile label="다운로드 클릭" value={number(totals.downloads)} note={`외부 링크 ${number(site.externalClicks)}회`} />
         <Tile label="번역 요청" value={number(totals.translations)} note={`새로 번역 ${number(totals.freshTranslations)}회`} />
         <Tile
           label="별표 추가 / 해제"
           value={`${number(totals.favoritesAdded)} / ${number(totals.favoritesRemoved)}`}
         />
+        <Tile label="검색" value={number(totals.searches)} note={`결과 없음 ${number(totals.emptySearches)}회`} />
       </div>
 
-      {days > 1 && (
-        <Section title="일별 방문자">
-          <DailyVisitors daily={site.daily} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        {days > 1 && (
+          <Section title="일별 방문자">
+            <DailyVisitors daily={site.daily} />
+          </Section>
+        )}
+        <Section title="시간대별 페이지뷰" className={days > 1 ? "" : "lg:col-span-2"}>
+          <HourChart byHour={site.byHour} />
         </Section>
-      )}
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <Section title="기기">
+          <Share rows={site.devices} names={DEVICE_NAMES} />
+        </Section>
+        <Section title="운영체제">
+          <Share rows={site.os} />
+        </Section>
+        <Section title="브라우저">
+          <Share rows={site.browsers} />
+        </Section>
+        <Section title="국가">
+          <Share rows={site.countries.map((row) => ({ ...row, key: countryName(row.key) }))} />
+        </Section>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <Section title="유입 경로">
+          <Ranked rows={site.referrers.map((row) => ({ key: row.key, label: row.key === "(direct)" ? "직접 방문 · 북마크" : row.key, value: `${number(row.count)}회` }))} />
+        </Section>
+        <Section title="첫 페이지">
+          <Share rows={site.entries} names={PAGE_NAMES} />
+        </Section>
+        <Section title="버튼 클릭">
+          <Ranked rows={site.clicks.map((row) => ({ key: row.key, label: CLICK_NAMES[row.key] ?? row.key, value: `${number(row.count)}회` }))} />
+        </Section>
+        <Section title="외부 링크 (사이트별)">
+          <Ranked rows={site.hosts.slice(0, 15).map((row) => ({ key: row.key, label: row.key, value: `${number(row.count)}회` }))} />
+        </Section>
+        <Section title="외부 링크 (누른 위치)">
+          <Share rows={site.areas} names={AREA_NAMES} />
+        </Section>
+        <Section title="결과 없는 검색어">
+          <Ranked rows={site.emptySearches.map((row) => ({ key: row.key, label: row.key, value: `${number(row.count)}회` }))} />
+        </Section>
+      </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Section title="방문자 사용 언어">
@@ -485,7 +634,7 @@ function SiteStatsSection({ site, days }: { site: SiteStats; days: number }) {
           <p className="text-sm text-muted-foreground">아직 없음</p>
         ) : (
           <div className="-mx-4 overflow-x-auto px-4">
-            <table className="w-full min-w-[34rem] text-sm">
+            <table className="w-full min-w-[40rem] text-sm">
               <thead>
                 <tr className="text-left text-xs text-muted-foreground">
                   <th className="py-1 pr-2 font-normal">모드</th>
@@ -493,6 +642,7 @@ function SiteStatsSection({ site, days }: { site: SiteStats; days: number }) {
                   <th className="px-2 py-1 text-right font-normal">다운로드</th>
                   <th className="px-2 py-1 text-right font-normal">소스</th>
                   <th className="px-2 py-1 text-right font-normal">번역</th>
+                  <th className="px-2 py-1 text-right font-normal">외부 링크</th>
                   <th className="py-1 pl-2 text-right font-normal">별표 증감</th>
                 </tr>
               </thead>
@@ -506,6 +656,7 @@ function SiteStatsSection({ site, days }: { site: SiteStats; days: number }) {
                     <td className="px-2 py-1.5 text-right">{number(row.downloads)}</td>
                     <td className="px-2 py-1.5 text-right text-muted-foreground">{number(row.sources)}</td>
                     <td className="px-2 py-1.5 text-right text-muted-foreground">{number(row.translations)}</td>
+                    <td className="px-2 py-1.5 text-right text-muted-foreground">{number(row.external)}</td>
                     <td className="py-1.5 pl-2 text-right text-muted-foreground">
                       {row.favorites > 0 ? `+${row.favorites}` : number(row.favorites)}
                     </td>

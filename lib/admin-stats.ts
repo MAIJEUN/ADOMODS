@@ -178,10 +178,10 @@ export async function getAdminStats() {
 export type AdminStats = Awaited<ReturnType<typeof getAdminStats>>
 
 // The site's own counts (lib/stats.ts) over the last `days` days, with mod names and links
-export async function getSiteStats(days: number) {
+export async function getSiteStats(days: number, timeZone: string) {
   if (!statsEnabled()) return { enabled: false as const }
   try {
-    const [data, mods] = await Promise.all([readStats(days), getModsSafe()])
+    const [data, mods] = await Promise.all([readStats(days, timeZone), getModsSafe()])
     const byKey = new Map(mods.filter(isListedMod).map((mod) => [getModKey(mod), mod]))
     const modRow = (key: string) => {
       const mod = byKey.get(key)
@@ -194,6 +194,12 @@ export async function getSiteStats(days: number) {
         .filter((row) => row.count > 0)
         .sort((a, b) => b.count - a.count)
 
+    const ranked = (counts: Record<string, number>) =>
+      Object.entries(counts)
+        .filter(([, count]) => count > 0)
+        .sort((a, b) => b[1] - a[1])
+        .map(([key, count]) => ({ key, count }))
+
     const keys = new Set([...Object.keys(data.mods.view), ...Object.keys(data.mods.dl), ...Object.keys(data.mods.fav)])
     const interest = [...keys]
       .map((key) => ({
@@ -202,6 +208,7 @@ export async function getSiteStats(days: number) {
         downloads: data.mods.dl[key] ?? 0,
         sources: data.mods.src[key] ?? 0,
         translations: data.mods.tr[key] ?? 0,
+        external: data.mods.ext[key] ?? 0,
         favorites: data.mods.fav[key] ?? 0,
       }))
       .sort((a, b) => b.views + b.downloads - (a.views + a.downloads))
@@ -218,6 +225,8 @@ export async function getSiteStats(days: number) {
         favoritesAdded: data.totals["fav+"] ?? 0,
         favoritesRemoved: data.totals["fav-"] ?? 0,
         searches: data.totals.search ?? 0,
+        emptySearches: data.totals.searchnone ?? 0,
+        visits: data.totals.visits ?? 0,
       },
       daily: data.dates.map((date, i) => ({ date, visitors: data.daily[i].uv ?? 0, pageViews: data.daily[i].pv ?? 0 })),
       visitorLangs: prefixed("lang:"),
@@ -230,6 +239,18 @@ export async function getSiteStats(days: number) {
         .sort((a, b) => b[1] - a[1])
         .slice(0, 15)
         .map(([key, count]) => ({ ...modRow(key), count })),
+      clicks: ranked(data.clicks),
+      hosts: ranked(data.hosts),
+      areas: ranked(data.areas),
+      externalClicks: data.totals.ext ?? 0,
+      referrers: ranked(data.referrers).slice(0, 15),
+      emptySearches: ranked(data.emptySearches).slice(0, 15),
+      byHour: data.byHour,
+      devices: prefixed("device:"),
+      os: prefixed("os:"),
+      browsers: prefixed("browser:"),
+      countries: prefixed("country:").slice(0, 12),
+      entries: prefixed("entry:"),
       searches: Object.entries(data.searches)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 15)

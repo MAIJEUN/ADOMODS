@@ -27,6 +27,7 @@ function DiscordContact() {
     <button
       type="button"
       title={t("footer.copyHandle")}
+      data-track="copy-discord-handle"
       className="inline-flex items-center gap-1.5 text-foreground hover:underline"
       onClick={async () => {
         try {
@@ -114,7 +115,7 @@ export function SiteFooter() {
   const { t } = useT()
 
   return (
-    <footer id={SITE_FOOTER_ID} className="border-t border-border mt-16">
+    <footer id={SITE_FOOTER_ID} className="border-t border-border mt-16" data-track-area="footer">
       <FooterSections className="mx-auto w-full max-w-[87.5rem] px-4 sm:px-6 py-10" />
 
       <div className="border-t border-border">

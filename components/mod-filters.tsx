@@ -49,6 +49,7 @@ function ToggleChip({
       type="button"
       variant="outline"
       aria-pressed={pressed}
+      data-track="filter-favorites"
       onClick={onToggle}
       className={pressed ? pressedClass : unpressedClass}
     >
@@ -93,6 +94,7 @@ function DeveloperPicker({
           type="button"
           variant="outline"
           className={pressed ? pressedClass : unpressedClass}
+          data-track="filter-developer"
         >
           {pressed ? t("list.developersSelected", { n: selected.length }) : t("list.developer")}
           <ChevronDown className="opacity-60" />
@@ -133,7 +135,7 @@ function DeveloperPicker({
         </ul>
         {pressed && (
           <div className="border-t border-border p-2">
-            <Button type="button" variant="ghost" size="sm" className="w-full" onClick={onClear}>
+            <Button type="button" variant="ghost" size="sm" className="w-full" onClick={onClear} data-track="filter-developer-clear">
               {t("list.clearDevelopers")}
             </Button>
           </div>
@@ -204,6 +206,7 @@ export function ModFilters({
             <button
               type="button"
               aria-label={t("list.clearSearch")}
+              data-track="search-clear"
               onClick={() => {
                 onSearchChange("")
                 searchInputRef.current?.focus()
@@ -219,7 +222,7 @@ export function ModFilters({
           {t("list.sort")}
         </span>
         <Select value={sortBy} onValueChange={(value) => onSortChange(value as SortType)}>
-          <SelectTrigger aria-labelledby={sortLabelId} className="w-auto min-w-28 gap-2">
+          <SelectTrigger aria-labelledby={sortLabelId} className="w-auto min-w-28 gap-2" data-track="sort">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -242,6 +245,7 @@ export function ModFilters({
           <Select value={filters.source ?? "all"} onValueChange={setSource}>
             <SelectTrigger
               aria-label={t("source.label")}
+              data-track="filter-source"
               className={`w-auto gap-2 shadow-xs ${filters.source ? pressedClass : unpressedClass}`}
             >
               <SelectValue />
@@ -259,7 +263,7 @@ export function ModFilters({
             onClear={() => setDevelopers([])}
           />
           {activeCount > 0 && (
-            <Button type="button" variant="ghost" onClick={() => onFiltersChange(() => ({}))}>
+            <Button type="button" variant="ghost" onClick={() => onFiltersChange(() => ({}))} data-track="filter-reset">
               <X />
               {t("list.resetFilters")}
             </Button>

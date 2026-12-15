@@ -55,7 +55,7 @@ export function BackButton({ fallbackHref, fallbackLabel }: { fallbackHref: stri
   }
 
   return (
-    <Button variant="ghost" size="sm" className="-ml-2" onClick={() => router.back()}>
+    <Button variant="ghost" size="sm" className="-ml-2" onClick={() => router.back()} data-track="back">
       <ArrowLeft className="mr-2 h-4 w-4" />
       {t(labelFor(previous))}
     </Button>

@@ -149,13 +149,6 @@ export default function ModsList({ initialMods }: { initialMods?: Mod[] }) {
     return () => clearTimeout(timer)
   }, [searchQuery])
 
-  // Counts what people search for, once they've stopped typing (lib/track.ts)
-  useEffect(() => {
-    const q = searchQuery.trim().toLowerCase()
-    if (q.length < 2) return
-    const timer = setTimeout(() => trackOnce(`search:${q}`, { type: "search", q }), 1500)
-    return () => clearTimeout(timer)
-  }, [searchQuery])
 
   // A query in the URL wins over the remembered state (shared links, reloads)
   useEffect(() => {
@@ -251,6 +244,17 @@ export default function ModsList({ initialMods }: { initialMods?: Mod[] }) {
   }, [modsArray, searchIndex, filters, favorites, debouncedSearch, sortBy])
 
   const listedCount = useMemo(() => modsArray.filter(isListedMod).length, [modsArray])
+
+  // Counts what people search for (and whether anything matched), once they've stopped typing (lib/track.ts)
+  const resultCount = useRef(0)
+  resultCount.current = filteredAndSortedMods.length
+  const loaded = modsArray.length > 0
+  useEffect(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (q.length < 2 || !loaded) return
+    const timer = setTimeout(() => trackOnce(`search:${q}`, { type: "search", q, found: resultCount.current > 0 }), 1500)
+    return () => clearTimeout(timer)
+  }, [searchQuery, loaded])
 
   const activeFilterCount = countActiveFilters(filters)
   const isFiltering = activeFilterCount > 0 || debouncedSearch.trim() !== ""

@@ -162,6 +162,7 @@ export function BranchPicker({ state, className }: { state: ModVersionState; cla
             type="button"
             role="radio"
             aria-checked={active}
+            data-track="branch"
             onClick={() => !active && state.selectBranch(b.id)}
             className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               active
@@ -188,7 +189,7 @@ export function VersionPicker({ state, className }: { state: ModVersionState; cl
 
   return (
     <Select value={state.selected} onValueChange={state.select}>
-      <SelectTrigger aria-label={t("detail.versionPick")} className={className}>
+      <SelectTrigger aria-label={t("detail.versionPick")} className={className} data-track="version-select">
         <SelectValue />
       </SelectTrigger>
       <SelectContent className="max-h-72">
@@ -228,7 +229,7 @@ export function OlderVersionNotice({ state }: { state: ModVersionState }) {
             : t("detail.olderVersionNotice", { v: state.selected ?? "" })}
       </p>
       {latest && (
-        <Button variant="outline" size="sm" className="w-full" onClick={state.reset}>
+        <Button variant="outline" size="sm" className="w-full" onClick={state.reset} data-track="version-latest">
           {t("detail.backToLatest")}
         </Button>
       )}

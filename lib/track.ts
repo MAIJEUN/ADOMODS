@@ -5,12 +5,17 @@ import type { Lang } from "@/lib/i18n"
 const ENABLED = process.env.NEXT_PUBLIC_STATS_ENABLED === "1"
 
 export type TrackEvent =
-  | { type: "pv"; page: string; lang: Lang; mod?: string; newVisitor?: boolean }
+  // entry: the first page of this tab's visit; ref: the other site that sent the visitor there
+  | { type: "pv"; page: string; lang: Lang; mod?: string; newVisitor?: boolean; entry?: boolean; ref?: string }
   | { type: "dl"; mod: string }
   | { type: "src"; mod: string }
   | { type: "fav"; mod: string; on: boolean }
   | { type: "lang"; lang: Lang }
-  | { type: "search"; q: string }
+  | { type: "search"; q: string; found?: boolean }
+  // A button or select marked with data-track
+  | { type: "click"; name: string; mod?: string }
+  // A link to another site, with where on the page it was (data-track-area, else the kind of page)
+  | { type: "ext"; host: string; area: string; mod?: string }
 
 export function track(event: TrackEvent) {
   if (!ENABLED || typeof window === "undefined") return
@@ -36,9 +41,28 @@ export function trackOnce(key: string, event: TrackEvent) {
   track(event)
 }
 
-// True the first time this browser shows up on a given (Korean) day
+// The first page this tab shows on the site, with the site that linked to it ("" when typed in or bookmarked)
+export function visitEntry(): { entry: boolean; ref?: string } {
+  try {
+    if (sessionStorage.getItem("adomods-visit")) return { entry: false }
+    sessionStorage.setItem("adomods-visit", "1")
+  } catch {
+    return { entry: false }
+  }
+  let ref = ""
+  try {
+    const from = document.referrer ? new URL(document.referrer) : null
+    if (from && from.host !== location.host) ref = from.hostname
+  } catch {
+    // Unreadable referrer: counted as direct
+  }
+  return { entry: true, ref }
+}
+
+// True the first time this browser shows up on a given day (the visitor's own)
 export function isNewVisitorToday() {
-  const today = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10)
+  const now = new Date()
+  const today = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`
   try {
     if (localStorage.getItem("adomods-visited") === today) return false
     localStorage.setItem("adomods-visited", today)
