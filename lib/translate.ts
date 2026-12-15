@@ -133,25 +133,30 @@ function checkRateLimit(client: string) {
 
 type Outcome = { text: string } | { failed: string }
 
+// `fresh`: the model was called for it (not served from the cache)
+export type TranslationResult = Outcome & { fresh: boolean }
+
 // The same translation asked for again while it's still running shares the one call
 const inFlight = new Map<string, Promise<Outcome>>()
 
 // Cached by content, so each description is translated once per language (until it's edited or the
 // model changes), and a description that can't be translated is only tried once. Rejects with
 // TranslationRateLimitError when `client` has asked for too many, or with an API error; neither is cached.
-export async function translateDescription(text: string, lang: Lang, client: string): Promise<Outcome> {
+export async function translateDescription(text: string, lang: Lang, client: string): Promise<TranslationResult> {
   const hash = createHash("sha256").update(text).digest("hex")
   // Bumped when replies change: v2 fixed untranslated replies, v3 merges descriptions written in several
   // languages, v4 also merges ones that alternate languages line by line, v5 caches failures
   const key = ["mod-translation-v5", MODEL, lang, hash]
   const flightKey = key.join(":")
   const running = inFlight.get(flightKey)
-  if (running) return running
+  if (running) return { ...(await running), fresh: false }
 
+  let fresh = false
   const cached = unstable_cache(
     async (): Promise<Outcome> => {
       // Only reached on a cache miss, i.e. when the model would actually be called
       checkRateLimit(client)
+      fresh = true
       try {
         return { text: await translate(text, lang) }
       } catch (error) {
@@ -164,7 +169,7 @@ export async function translateDescription(text: string, lang: Lang, client: str
   )()
   inFlight.set(flightKey, cached)
   try {
-    return await cached
+    return { ...(await cached), fresh }
   } finally {
     inFlight.delete(flightKey)
   }

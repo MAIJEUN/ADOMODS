@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Download, ExternalLink, FileArchive, Loader2 } from "lucide-react"
 import { formatFileSize, getDownloadPlan, type DownloadNote, type ResolvedDownload } from "@/lib/download"
 import type { TranslationKey } from "@/lib/i18n"
+import { trackOnce } from "@/lib/track"
 import { useT } from "@/lib/use-lang"
 
 const NOTE_KEYS: Record<DownloadNote, TranslationKey> = {
@@ -45,6 +46,7 @@ export function DownloadButton({
   size,
   label: text,
   iconOnly,
+  trackMod,
 }: {
   url?: string
   // For a past version: release links resolve to that version's release instead of the latest
@@ -56,12 +58,15 @@ export function DownloadButton({
   label?: string
   // A small outlined icon button; the text becomes its accessible name and tooltip
   iconOnly?: boolean
+  // The mod's page key, to count the click (lib/track.ts)
+  trackMod?: string
 }) {
   const [loading, setLoading] = useState(false)
   const [picker, setPicker] = useState<ResolvedDownload | null>(null)
   const { t } = useT()
   const plan = getDownloadPlan(url)
   if (!plan) return null
+  const countClick = () => trackMod && trackOnce(`dl:${trackMod}:${version ?? ""}`, { type: "dl", mod: trackMod })
 
   const name = text ?? t("download.button")
   const icon = loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />
@@ -81,7 +86,7 @@ export function DownloadButton({
   if (plan.kind !== "resolve") {
     return (
       <Button {...buttonProps} className={className} asChild>
-        <a href={plan.url} target="_blank" rel="noopener noreferrer">
+        <a href={plan.url} target="_blank" rel="noopener noreferrer" onClick={countClick}>
           {label}
         </a>
       </Button>
@@ -91,6 +96,7 @@ export function DownloadButton({
   const prefetch = () => void resolve(plan.url, version)
 
   const handleClick = async () => {
+    countClick()
     setLoading(true)
     const result = await resolve(plan.url, version)
     setLoading(false)

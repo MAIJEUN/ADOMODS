@@ -10,6 +10,7 @@ import { ScrollToTop } from "@/components/scroll-to-top"
 import { SiteFooter } from "@/components/site-footer"
 import { InfoTab } from "@/components/info-tab"
 import { NavigationTracker } from "@/components/back-button"
+import { PageTracker } from "@/components/page-tracker"
 import { Wordmark } from "@/components/wordmark"
 import { siteUrl } from "@/lib/site"
 import "./globals.css"
@@ -74,6 +75,7 @@ export default function RootLayout({
       </head>
       <body className={`font-sans antialiased`}>
         <NavigationTracker />
+        <PageTracker />
         <div className="min-h-screen bg-background">
           <header className="sticky top-0 z-50 border-b border-border bg-background/80 backdrop-blur-sm">
             <div className="mx-auto w-full max-w-[87.5rem] px-4 sm:px-6 flex h-14 items-center justify-between gap-4 sm:h-15">

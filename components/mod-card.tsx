@@ -15,12 +15,14 @@ import {
   getDownloadUrl,
   getModHref,
   getModId,
+  getModKey,
   getModSummary,
   isUploadedWithin,
   NEW_MOD_DAYS,
   normalizeMods,
   type Mod,
 } from "@/lib/mods"
+import { track } from "@/lib/track"
 import { useT } from "@/lib/use-lang"
 import { DownloadButton } from "@/components/download-button"
 import { DeveloperSummary } from "@/components/developer"
@@ -57,12 +59,16 @@ export function FavoriteButton({ mod, className, showLabel }: { mod: Mod; classN
   const id = getModId(mod)
   const active = isFavorite(id)
   const label = active ? t("card.unfavorite") : t("card.favorite")
+  const toggle = () => {
+    toggleFavorite(id)
+    track({ type: "fav", mod: getModKey(mod), on: !active })
+  }
 
   const star = <Star className={active ? "fill-yellow-400 text-yellow-400" : "text-muted-foreground"} />
 
   if (showLabel) {
     return (
-      <Button variant="outline" aria-pressed={active} className={className} onClick={() => toggleFavorite(id)}>
+      <Button variant="outline" aria-pressed={active} className={className} onClick={toggle}>
         {star}
         {t("list.favorites")}
       </Button>
@@ -77,7 +83,7 @@ export function FavoriteButton({ mod, className, showLabel }: { mod: Mod; classN
       aria-label={label}
       title={label}
       className={className}
-      onClick={() => toggleFavorite(id)}
+      onClick={toggle}
     >
       {star}
     </Button>
@@ -188,7 +194,7 @@ export const ModCard = memo(function ModCard({
             </time>
           </>
         )}
-        <DownloadButton url={getDownloadUrl(mod) ?? undefined} iconOnly className="ml-auto shrink-0" />
+        <DownloadButton url={getDownloadUrl(mod) ?? undefined} trackMod={getModKey(mod)} iconOnly className="ml-auto shrink-0" />
       </div>
     </div>
   )

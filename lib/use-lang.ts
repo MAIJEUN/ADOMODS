@@ -2,6 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react"
 import { LANGS, localeOf, translate, type Lang, type TranslationKey } from "@/lib/i18n"
+import { track } from "@/lib/track"
 
 // Language lives in localStorage. Pages are rendered in Korean on the server and switch after hydration.
 const STORAGE_KEY = "adomods-lang"
@@ -22,6 +23,7 @@ const readLang = (): Lang => {
 }
 
 export const setLang = (lang: Lang) => {
+  if (lang !== readLang()) track({ type: "lang", lang })
   current = lang
   try {
     localStorage.setItem(STORAGE_KEY, lang)
@@ -31,6 +33,9 @@ export const setLang = (lang: Lang) => {
   document.documentElement.lang = localeOf(lang)
   listeners.forEach((listener) => listener())
 }
+
+// The language in use right now (outside React)
+export const getLang = (): Lang => readLang()
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener)

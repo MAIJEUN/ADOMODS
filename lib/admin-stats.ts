@@ -4,6 +4,7 @@ import {
   getDevelopers,
   getModDevelopers,
   getModHref,
+  getModKey,
   getModVersions,
   isListedMod,
   MODS_API_URL,
@@ -13,6 +14,7 @@ import {
 } from "@/lib/mods"
 import { getModsSafe } from "@/lib/mods-server"
 import { fetchModlistMods, MODLIST_URL, type ModlistMod } from "@/lib/modlist"
+import { readStats, statsEnabled } from "@/lib/stats"
 import { isTranslationConfigured } from "@/lib/translate"
 
 const DAY = 86_400_000
@@ -162,6 +164,7 @@ export async function getAdminStats() {
       modlist,
       discord: { enabled: discordLookupEnabled(), people: people.size, withNickname },
       translation: isTranslationConfigured(),
+      counting: statsEnabled(),
       deployment: {
         env: process.env.VERCEL_ENV ?? "local",
         commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7),
@@ -173,3 +176,68 @@ export async function getAdminStats() {
 }
 
 export type AdminStats = Awaited<ReturnType<typeof getAdminStats>>
+
+// The site's own counts (lib/stats.ts) over the last `days` days, with mod names and links
+export async function getSiteStats(days: number) {
+  if (!statsEnabled()) return { enabled: false as const }
+  try {
+    const [data, mods] = await Promise.all([readStats(days), getModsSafe()])
+    const byKey = new Map(mods.filter(isListedMod).map((mod) => [getModKey(mod), mod]))
+    const modRow = (key: string) => {
+      const mod = byKey.get(key)
+      return { key, name: mod?.name ?? key, href: mod ? getModHref(mod) : null }
+    }
+    const prefixed = (prefix: string) =>
+      Object.entries(data.totals)
+        .filter(([field]) => field.startsWith(prefix))
+        .map(([field, count]) => ({ key: field.slice(prefix.length), count }))
+        .filter((row) => row.count > 0)
+        .sort((a, b) => b.count - a.count)
+
+    const keys = new Set([...Object.keys(data.mods.view), ...Object.keys(data.mods.dl), ...Object.keys(data.mods.fav)])
+    const interest = [...keys]
+      .map((key) => ({
+        ...modRow(key),
+        views: data.mods.view[key] ?? 0,
+        downloads: data.mods.dl[key] ?? 0,
+        sources: data.mods.src[key] ?? 0,
+        translations: data.mods.tr[key] ?? 0,
+        favorites: data.mods.fav[key] ?? 0,
+      }))
+      .sort((a, b) => b.views + b.downloads - (a.views + a.downloads))
+
+    return {
+      enabled: true as const,
+      days,
+      totals: {
+        visitors: data.totals.uv ?? 0,
+        pageViews: data.totals.pv ?? 0,
+        downloads: data.totals.dl ?? 0,
+        translations: prefixed("tr:").reduce((sum, row) => sum + row.count, 0),
+        freshTranslations: data.totals.trnew ?? 0,
+        favoritesAdded: data.totals["fav+"] ?? 0,
+        favoritesRemoved: data.totals["fav-"] ?? 0,
+        searches: data.totals.search ?? 0,
+      },
+      daily: data.dates.map((date, i) => ({ date, visitors: data.daily[i].uv ?? 0, pageViews: data.daily[i].pv ?? 0 })),
+      visitorLangs: prefixed("lang:"),
+      translationLangs: prefixed("tr:"),
+      chosenLangs: prefixed("setlang:"),
+      pages: prefixed("page:"),
+      interest: interest.slice(0, 20),
+      favorites: Object.entries(data.favAll)
+        .filter(([, count]) => count > 0)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 15)
+        .map(([key, count]) => ({ ...modRow(key), count })),
+      searches: Object.entries(data.searches)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 15)
+        .map(([q, count]) => ({ q, count })),
+    }
+  } catch (error) {
+    return { enabled: true as const, error: String(error) }
+  }
+}
+
+export type SiteStats = Awaited<ReturnType<typeof getSiteStats>>

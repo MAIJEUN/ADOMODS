@@ -5,7 +5,7 @@ import { AdminSetup } from "@/components/admin-setup"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { adminEnabled, discordLoginEnabled, getAdminSession, passwordLoginEnabled } from "@/lib/admin-auth"
-import { getAdminStats, type AdminStats, type SourceCheck } from "@/lib/admin-stats"
+import { getAdminStats, getSiteStats, type AdminStats, type SiteStats, type SourceCheck } from "@/lib/admin-stats"
 
 export const dynamic = "force-dynamic"
 
@@ -25,11 +25,15 @@ const ERRORS: Record<string, string> = {
   notadmin: "관리자로 등록된 디스코드 계정이 아니에요.",
 }
 
-export default async function AdminPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams
+const RANGES = [1, 7, 30, 90]
+
+export default async function AdminPage({ searchParams }: { searchParams: Promise<{ error?: string; range?: string }> }) {
+  const { error, range } = await searchParams
   const session = await getAdminSession()
   if (!session) return <AdminLogin error={error ? (ERRORS[error] ?? "로그인하지 못했어요.") : undefined} />
-  return <AdminDashboard stats={await getAdminStats()} via={session.via} />
+  const days = RANGES.includes(Number(range)) ? Number(range) : 30
+  const [stats, site] = await Promise.all([getAdminStats(), getSiteStats(days)])
+  return <AdminDashboard stats={stats} site={site} days={days} via={session.via} />
 }
 
 function AdminLogin({ error }: { error?: string }) {
@@ -183,7 +187,7 @@ function MonthlyUploads({ months }: { months: AdminStats["months"] }) {
   )
 }
 
-function AdminDashboard({ stats, via }: { stats: AdminStats; via: string }) {
+function AdminDashboard({ stats, site, days, via }: { stats: AdminStats; site: SiteStats; days: number; via: string }) {
   const { totals, health } = stats
   return (
     <div className="space-y-6 py-6">
@@ -201,6 +205,9 @@ function AdminDashboard({ stats, via }: { stats: AdminStats; via: string }) {
         </form>
       </div>
 
+      <SiteStatsSection site={site} days={days} />
+
+      <h2 className="pt-4 text-lg font-bold">모드 데이터</h2>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Tile label="목록에 보이는 모드" value={number(totals.listed)} note={`숨김·미완성 ${number(totals.unlisted)}개`} />
         <Tile label="개발자" value={number(totals.developers)} note={`팀 ${number(totals.teams)}개`} />
@@ -303,7 +310,13 @@ function AdminDashboard({ stats, via }: { stats: AdminStats; via: string }) {
                   <Status ok={health.translation}>{health.translation ? "켜짐" : "꺼짐 (ANTHROPIC_API_KEY 없음)"}</Status>
                 </p>
               </div>
-              <div className="sm:col-span-2">
+              <div>
+                <p className="font-medium">사이트 집계 저장소</p>
+                <p className="text-xs text-muted-foreground">
+                  <Status ok={health.counting}>{health.counting ? "Upstash Redis 연결됨" : "연결 안 됨"}</Status>
+                </p>
+              </div>
+              <div>
                 <p className="font-medium">배포</p>
                 <p className="text-xs break-all text-muted-foreground">
                   {health.deployment.env}
@@ -314,6 +327,208 @@ function AdminDashboard({ stats, via }: { stats: AdminStats; via: string }) {
               </div>
             </div>
           </div>
+        </Section>
+      </div>
+    </div>
+  )
+}
+
+const LANG_NAMES: Record<string, string> = { ko: "한국어", en: "English", zh: "中文", ja: "日本語", fr: "Français" }
+const PAGE_NAMES: Record<string, string> = {
+  home: "홈",
+  mods: "모드 목록",
+  mod: "모드 상세",
+  developers: "개발자 목록",
+  developer: "개발자 페이지",
+  other: "기타",
+}
+
+// Each row's share of the total, as a labeled bar (one color: the label carries the identity)
+function Share({ rows, names }: { rows: { key: string; count: number }[]; names?: Record<string, string> }) {
+  const total = rows.reduce((sum, row) => sum + row.count, 0)
+  if (total === 0) return <p className="text-sm text-muted-foreground">아직 없음</p>
+  return (
+    <ul className="space-y-2 text-sm">
+      {rows.map((row) => {
+        const percent = (row.count / total) * 100
+        return (
+          <li key={row.key}>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="truncate">{names?.[row.key] ?? row.key}</span>
+              <span className="shrink-0 tabular-nums text-muted-foreground">
+                {number(row.count)} · {percent.toFixed(percent < 10 ? 1 : 0)}%
+              </span>
+            </div>
+            <div className="mt-1 h-1.5 rounded-full bg-muted">
+              <div className="h-full rounded-full bg-primary/80" style={{ width: `${Math.max(percent, 1)}%` }} />
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+// Visitors per day: one series; the busiest day is labeled, every day on hover
+function DailyVisitors({ daily }: { daily: { date: string; visitors: number; pageViews: number }[] }) {
+  const max = Math.max(1, ...daily.map((d) => d.visitors))
+  const peak = daily.findIndex((d) => d.visitors === max)
+  const every = daily.length > 31 ? 14 : daily.length > 8 ? 7 : 1
+  return (
+    <div>
+      <div className="flex h-36 items-end gap-px border-b border-border/60" role="img" aria-label="일별 방문자 수">
+        {daily.map((d, i) => (
+          <div
+            key={d.date}
+            className="group relative flex h-full flex-1 flex-col justify-end"
+            title={`${d.date}: 방문자 ${d.visitors}명 · 페이지뷰 ${d.pageViews}회`}
+          >
+            <span
+              className={`mb-1 text-center text-[10px] tabular-nums text-muted-foreground ${i === peak && d.visitors > 0 ? "" : "opacity-0 group-hover:opacity-100"}`}
+            >
+              {d.visitors}
+            </span>
+            <div
+              className="mx-auto w-full max-w-6 rounded-t bg-primary/80 group-hover:bg-primary"
+              style={{ height: `${(d.visitors / max) * 100}%`, minHeight: d.visitors ? 2 : 0 }}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="mt-1 flex gap-px">
+        {daily.map((d, i) => (
+          <span key={d.date} className="flex-1 overflow-visible text-center text-[10px] whitespace-nowrap text-muted-foreground tabular-nums">
+            {(daily.length - 1 - i) % every === 0 ? d.date.slice(5).replace("-", ".") : ""}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function SiteStatsSection({ site, days }: { site: SiteStats; days: number }) {
+  const header = (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="text-lg font-bold">사이트 집계</h2>
+      <nav className="flex gap-1 text-sm" aria-label="기간">
+        {RANGES.map((range) => (
+          <Link
+            key={range}
+            href={`/admin?range=${range}`}
+            aria-current={range === days ? "page" : undefined}
+            className={`rounded-md px-2.5 py-1 ${range === days ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+          >
+            {range === 1 ? "오늘" : `${range}일`}
+          </Link>
+        ))}
+      </nav>
+    </div>
+  )
+  if (!site.enabled) {
+    return (
+      <div className="space-y-3">
+        {header}
+        <p className="rounded-xl border p-4 text-sm text-muted-foreground">
+          집계 저장소가 연결되지 않았어요. Vercel 대시보드에서 Upstash for Redis를 만들어 이 프로젝트에 연결하고 다시
+          배포하면 그때부터 집계가 시작돼요.
+        </p>
+      </div>
+    )
+  }
+  if ("error" in site) {
+    return (
+      <div className="space-y-3">
+        {header}
+        <p className="rounded-xl border border-destructive/40 p-4 text-sm break-all text-destructive">
+          집계를 불러오지 못했어요: {site.error}
+        </p>
+      </div>
+    )
+  }
+  const { totals } = site
+  return (
+    <div className="space-y-4">
+      {header}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Tile label="방문자" value={number(totals.visitors)} note={`페이지뷰 ${number(totals.pageViews)}회`} />
+        <Tile label="다운로드 클릭" value={number(totals.downloads)} note={`검색 ${number(totals.searches)}회`} />
+        <Tile label="번역 요청" value={number(totals.translations)} note={`새로 번역 ${number(totals.freshTranslations)}회`} />
+        <Tile
+          label="별표 추가 / 해제"
+          value={`${number(totals.favoritesAdded)} / ${number(totals.favoritesRemoved)}`}
+        />
+      </div>
+
+      {days > 1 && (
+        <Section title="일별 방문자">
+          <DailyVisitors daily={site.daily} />
+        </Section>
+      )}
+
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <Section title="방문자 사용 언어">
+          <Share rows={site.visitorLangs} names={LANG_NAMES} />
+        </Section>
+        <Section title="번역 언어">
+          <Share rows={site.translationLangs} names={LANG_NAMES} />
+        </Section>
+        <Section title="직접 고른 언어">
+          <Share rows={site.chosenLangs} names={LANG_NAMES} />
+        </Section>
+        <Section title="페이지별 조회">
+          <Share rows={site.pages} names={PAGE_NAMES} />
+        </Section>
+      </div>
+
+      <Section title="모드 관심도 (조회 + 다운로드 순)">
+        {site.interest.length === 0 ? (
+          <p className="text-sm text-muted-foreground">아직 없음</p>
+        ) : (
+          <div className="-mx-4 overflow-x-auto px-4">
+            <table className="w-full min-w-[34rem] text-sm">
+              <thead>
+                <tr className="text-left text-xs text-muted-foreground">
+                  <th className="py-1 pr-2 font-normal">모드</th>
+                  <th className="px-2 py-1 text-right font-normal">조회</th>
+                  <th className="px-2 py-1 text-right font-normal">다운로드</th>
+                  <th className="px-2 py-1 text-right font-normal">소스</th>
+                  <th className="px-2 py-1 text-right font-normal">번역</th>
+                  <th className="py-1 pl-2 text-right font-normal">별표 증감</th>
+                </tr>
+              </thead>
+              <tbody className="tabular-nums">
+                {site.interest.map((row) => (
+                  <tr key={row.key} className="border-t border-border/60">
+                    <td className="max-w-56 truncate py-1.5 pr-2">
+                      {row.href ? <ModLink href={row.href}>{row.name}</ModLink> : row.name}
+                    </td>
+                    <td className="px-2 py-1.5 text-right">{number(row.views)}</td>
+                    <td className="px-2 py-1.5 text-right">{number(row.downloads)}</td>
+                    <td className="px-2 py-1.5 text-right text-muted-foreground">{number(row.sources)}</td>
+                    <td className="px-2 py-1.5 text-right text-muted-foreground">{number(row.translations)}</td>
+                    <td className="py-1.5 pl-2 text-right text-muted-foreground">
+                      {row.favorites > 0 ? `+${row.favorites}` : number(row.favorites)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Section>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <Section title="별표 많은 모드 (집계 시작 후 전체)">
+          <Ranked
+            rows={site.favorites.map((row) => ({
+              key: row.key,
+              label: row.href ? <ModLink href={row.href}>{row.name}</ModLink> : row.name,
+              value: `${number(row.count)}개`,
+            }))}
+          />
+        </Section>
+        <Section title="인기 검색어">
+          <Ranked rows={site.searches.map((row) => ({ key: row.q, label: row.q, value: `${number(row.count)}회` }))} />
         </Section>
       </div>
     </div>

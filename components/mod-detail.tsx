@@ -16,12 +16,14 @@ import {
   getDownloadUrl,
   getModDevelopers,
   getModHref,
+  getModKey,
   showsModlistData,
   type Mod,
 } from "@/lib/mods"
 import { modlistPageUrl } from "@/lib/modlist"
 import { safeExternalUrl } from "@/lib/image-proxy"
 import { getSourceRepos, type SourceRepo } from "@/lib/source-repo"
+import { trackOnce } from "@/lib/track"
 import { useT } from "@/lib/use-lang"
 import { DownloadButton } from "@/components/download-button"
 import { DeveloperAvatar, DeveloperLink } from "@/components/developer"
@@ -180,10 +182,11 @@ function SidebarSection({ title, children }: { title: string; children: ReactNod
   )
 }
 
-function ExternalRow({ href, icon, label }: { href: string; icon: ReactNode; label: string }) {
+function ExternalRow({ href, icon, label, onClick }: { href: string; icon: ReactNode; label: string; onClick?: () => void }) {
   return (
     <a
       href={href}
+      onClick={onClick}
       target="_blank"
       rel="noopener noreferrer"
       className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
@@ -205,6 +208,7 @@ function ModDetailActions({ mod, versionState }: { mod: Mod; versionState: ModVe
       <DownloadButton
         url={getDownloadUrl(mod) ?? undefined}
         version={versionState.isLatest ? undefined : mod.version}
+        trackMod={getModKey(mod)}
         size="lg"
         className="w-full"
         label={mod.version ? t("detail.downloadVersion", { v: mod.version }) : undefined}
@@ -286,14 +290,16 @@ function DependencyRow({ dep }: { dep: Dependency }) {
 
 // One repository opens directly; several open a picker, since descriptions often link more than the
 // mod's own (dependencies, related mods)
-function SourceLink({ repos }: { repos: SourceRepo[] }) {
+function SourceLink({ repos, modKey }: { repos: SourceRepo[]; modKey: string }) {
   const { t } = useT()
+  const countClick = () => trackOnce(`src:${modKey}`, { type: "src", mod: modKey })
   const [open, setOpen] = useState(false)
   // GitHub's mark only for GitHub
   const iconOf = (repo: SourceRepo, className: string) =>
     repo.host === "github.com" ? <Github aria-hidden className={className} /> : <Code aria-hidden className={className} />
   const icon = repos.every((repo) => repo.host === "github.com") ? <Github className="h-4 w-4" /> : <Code className="h-4 w-4" />
-  if (repos.length === 1) return <ExternalRow href={repos[0].url} icon={iconOf(repos[0], "h-4 w-4")} label={t("detail.source")} />
+  if (repos.length === 1)
+    return <ExternalRow href={repos[0].url} icon={iconOf(repos[0], "h-4 w-4")} label={t("detail.source")} onClick={countClick} />
 
   return (
     <>
@@ -320,7 +326,10 @@ function SourceLink({ repos }: { repos: SourceRepo[] }) {
                   href={repo.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => setOpen(false)}
+                  onClick={() => {
+                    countClick()
+                    setOpen(false)
+                  }}
                   className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-muted"
                 >
                   {iconOf(repo, "h-4 w-4 shrink-0 text-muted-foreground")}
@@ -389,7 +398,7 @@ function ModDetailMeta({ latestMod, mod }: { latestMod: Mod; mod: Mod }) {
       {(sourceRepos.length > 0 || discordUrl || modlistUrl) && (
         <SidebarSection title={t("detail.links")}>
           <div className="-mx-2">
-            {sourceRepos.length > 0 && <SourceLink repos={sourceRepos} />}
+            {sourceRepos.length > 0 && <SourceLink repos={sourceRepos} modKey={getModKey(latestMod)} />}
             {modlistUrl && <ExternalRow href={modlistUrl} icon={<Globe className="h-4 w-4" />} label={t("detail.modlist")} />}
             {discordUrl && (
               <ExternalRow href={discordUrl} icon={<MessageSquare className="h-4 w-4" />} label={t("detail.discord")} />
