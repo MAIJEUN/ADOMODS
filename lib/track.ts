@@ -5,8 +5,18 @@ import type { Lang } from "@/lib/i18n"
 const ENABLED = process.env.NEXT_PUBLIC_STATS_ENABLED === "1"
 
 export type TrackEvent =
-  // entry: the first page of this tab's visit; ref: the other site that sent the visitor there
-  | { type: "pv"; page: string; lang: Lang; mod?: string; newVisitor?: boolean; entry?: boolean; ref?: string }
+  // entry: the first page of this tab's visit; ref: the other site that sent the visitor there, refPath: the
+  // page on it, when the browser says (most sites only let the browser send their domain)
+  | {
+      type: "pv"
+      page: string
+      lang: Lang
+      mod?: string
+      newVisitor?: boolean
+      entry?: boolean
+      ref?: string
+      refPath?: string
+    }
   | { type: "dl"; mod: string }
   | { type: "src"; mod: string }
   | { type: "fav"; mod: string; on: boolean }
@@ -42,7 +52,7 @@ export function trackOnce(key: string, event: TrackEvent) {
 }
 
 // The first page this tab shows on the site, with the site that linked to it ("" when typed in or bookmarked)
-export function visitEntry(): { entry: boolean; ref?: string } {
+export function visitEntry(): { entry: boolean; ref?: string; refPath?: string } {
   try {
     if (sessionStorage.getItem("adomods-visit")) return { entry: false }
     sessionStorage.setItem("adomods-visit", "1")
@@ -50,13 +60,18 @@ export function visitEntry(): { entry: boolean; ref?: string } {
     return { entry: false }
   }
   let ref = ""
+  let refPath: string | undefined
   try {
     const from = document.referrer ? new URL(document.referrer) : null
-    if (from && from.host !== location.host) ref = from.hostname
+    if (from && from.host !== location.host) {
+      ref = from.hostname
+      // The path only (no query, which can hold search terms or personal details)
+      if (from.pathname.length > 1) refPath = from.pathname.slice(0, 120)
+    }
   } catch {
     // Unreadable referrer: counted as direct
   }
-  return { entry: true, ref }
+  return { entry: true, ref, refPath }
 }
 
 // True the first time this browser shows up on a given day (the visitor's own)

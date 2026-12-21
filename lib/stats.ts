@@ -10,6 +10,8 @@
 //   st:click:<date>       hash of button (data-track name) -> clicks
 //   st:host:<date>        hash of linked site's host -> clicks; st:extarea:<date> where on the page they were
 //   st:qnone:<date>       searches that found nothing; st:ref:<date> sites visits came from (or "(direct)")
+//   st:refland:<date>     "<site>\t<our page>" -> visits: where each site sent people (mod:<key> for a mod page)
+//   st:refpath:<date>     "<site><path>" -> visits, for the browsers and sites that send the full address
 //   st:fav:all            hash of mod page key -> net favorites since counting began
 
 const url = () => process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL
@@ -57,7 +59,7 @@ export function validTimeZone(zone: string | undefined): string | null {
 }
 
 export type ModKind = "view" | "dl" | "src" | "tr" | "ext" | "fav"
-const OTHER = ["q", "qnone", "click", "host", "extarea", "ref"] as const
+const OTHER = ["q", "qnone", "click", "host", "extarea", "ref", "refland", "refpath"] as const
 type Other = (typeof OTHER)[number]
 
 export interface Increment {
@@ -147,6 +149,8 @@ export async function readStats(days: number, timeZone: string) {
     areas: other.extarea,
     emptySearches: other.qnone,
     referrers: other.ref,
+    referrerLandings: other.refland,
+    referrerPaths: other.refpath,
     byHour,
     favAll,
   }

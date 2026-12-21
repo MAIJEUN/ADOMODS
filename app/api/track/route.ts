@@ -117,7 +117,14 @@ async function toIncrement(event: Record<string, unknown>, request: NextRequest)
       if (event.entry === true) {
         day[`entry:${event.page}`] = 1
         day.visits = 1
-        other.push(["ref", hostOf(event.ref) ?? "(direct)"])
+        const ref = hostOf(event.ref) ?? "(direct)"
+        other.push(["ref", ref])
+        // Which of our pages each site sent people to, and the page on that site when the browser said
+        const mod = event.page === "mod" ? await modKeyOf(event.mod) : null
+        other.push(["refland", `${ref}\t${mod ? `mod:${mod}` : event.page}`])
+        if (ref !== "(direct)" && typeof event.refPath === "string" && /^\/[\w\-./~%@:+,;=!*'()]{1,119}$/.test(event.refPath)) {
+          other.push(["refpath", `${ref}${event.refPath}`])
+        }
       }
       const mod = event.page === "mod" ? await modKeyOf(event.mod) : null
       return { day, other, mod: mod ? { kind: "view", key: mod } : undefined }

@@ -243,7 +243,23 @@ export async function getSiteStats(days: number, timeZone: string) {
       hosts: ranked(data.hosts),
       areas: ranked(data.areas),
       externalClicks: data.totals.ext ?? 0,
-      referrers: ranked(data.referrers).slice(0, 15),
+      referrers: ranked(data.referrers)
+        .slice(0, 20)
+        .map((row) => {
+          // Our pages this site sent people to: "mod:<key>" or a page kind
+          const landings = ranked(data.referrerLandings)
+            .filter((entry) => entry.key.startsWith(`${row.key}\t`))
+            .slice(0, 10)
+            .map((entry) => {
+              const page = entry.key.slice(row.key.length + 1)
+              return page.startsWith("mod:") ? { ...modRow(page.slice(4)), page: "mod", count: entry.count } : { key: page, page, count: entry.count }
+            })
+          const paths = ranked(data.referrerPaths)
+            .filter((entry) => entry.key.startsWith(`${row.key}/`))
+            .slice(0, 10)
+            .map((entry) => ({ path: entry.key.slice(row.key.length), url: `https://${entry.key}`, count: entry.count }))
+          return { ...row, landings, paths }
+        }),
       emptySearches: ranked(data.emptySearches).slice(0, 15),
       byHour: data.byHour,
       devices: prefixed("device:"),

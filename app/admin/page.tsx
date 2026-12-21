@@ -508,6 +508,75 @@ function HourChart({ byHour }: { byHour: number[] }) {
   )
 }
 
+type Referrer = Extract<SiteStats, { totals: unknown }>["referrers"][number]
+
+// Each site visits came from; opening one shows which of our pages it sent people to and, when the
+// browser said, the exact page on that site
+function Referrers({ rows }: { rows: Referrer[] }) {
+  if (rows.length === 0) return <p className="text-sm text-muted-foreground">아직 없음</p>
+  return (
+    <ol className="space-y-1 text-sm">
+      {rows.map((row, i) => (
+        <li key={row.key}>
+          <details className="group">
+            <summary className="flex cursor-pointer list-none items-baseline gap-2 rounded px-1 py-0.5 hover:bg-muted">
+              <span className="w-5 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{i + 1}</span>
+              <span className="min-w-0 flex-1 truncate">{row.key === "(direct)" ? "직접 방문 · 북마크" : row.key}</span>
+              <span className="shrink-0 tabular-nums text-muted-foreground">{number(row.count)}회</span>
+              <span aria-hidden className="text-xs text-muted-foreground transition-transform group-open:rotate-90">›</span>
+            </summary>
+            <div className="mt-1 mb-2 ml-7 space-y-2 border-l border-border/60 pl-3 text-xs">
+              <div>
+                <p className="mb-1 text-muted-foreground">도착한 페이지</p>
+                <ul className="space-y-0.5">
+                  {row.landings.map((landing) => (
+                    <li key={landing.key} className="flex items-baseline gap-2">
+                      <span className="min-w-0 flex-1 truncate">
+                        {"href" in landing && landing.href ? (
+                          <ModLink href={landing.href}>{landing.name}</ModLink>
+                        ) : "name" in landing ? (
+                          landing.name
+                        ) : (
+                          (PAGE_NAMES[landing.page] ?? landing.page)
+                        )}
+                      </span>
+                      <span className="shrink-0 tabular-nums text-muted-foreground">{number(landing.count)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {row.key !== "(direct)" && (
+                <div>
+                  <p className="mb-1 text-muted-foreground">보낸 페이지 주소</p>
+                  {row.paths.length > 0 ? (
+                    <ul className="space-y-0.5">
+                      {row.paths.map((path) => (
+                        <li key={path.path} className="flex items-baseline gap-2">
+                          <a
+                            href={path.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-w-0 flex-1 truncate font-mono hover:underline"
+                          >
+                            {path.path}
+                          </a>
+                          <span className="shrink-0 tabular-nums text-muted-foreground">{number(path.count)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-muted-foreground">이 사이트는 도메인만 알려줘요</p>
+                  )}
+                </div>
+              )}
+            </div>
+          </details>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 function SiteStatsSection({ site, days }: { site: SiteStats; days: number }) {
   const header = (
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -594,8 +663,8 @@ function SiteStatsSection({ site, days }: { site: SiteStats; days: number }) {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <Section title="유입 경로">
-          <Ranked rows={site.referrers.map((row) => ({ key: row.key, label: row.key === "(direct)" ? "직접 방문 · 북마크" : row.key, value: `${number(row.count)}회` }))} />
+        <Section title="유입 경로 (눌러서 자세히)">
+          <Referrers rows={site.referrers} />
         </Section>
         <Section title="첫 페이지">
           <Share rows={site.entries} names={PAGE_NAMES} />
