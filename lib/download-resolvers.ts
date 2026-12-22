@@ -48,17 +48,25 @@ export function githubReleaseToDownload(release: GithubRelease, sourceUrl: strin
   }
 }
 
+const decodeTag = (tag: string) => {
+  try {
+    return decodeURIComponent(tag).replace(/>+$/, "")
+  } catch {
+    return tag
+  }
+}
+
 async function resolveGithub(url: URL, version?: string): Promise<ResolvedDownload | null> {
   const repo = parseGithubRepo(url)
   if (!repo) return null
   const base = `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
 
-  // A specific version: its release tag is usually "1.2.0" or "v1.2.0"
-  if (version) {
-    for (const tag of [version, `v${version}`]) {
-      const tagged = await githubApi<GithubRelease>(`${base}/releases/tags/${encodeURIComponent(tag)}`)
-      if (tagged) return githubReleaseToDownload(tagged, url.toString())
-    }
+  // A specific version: its release tag is usually "1.2.0" or "v1.2.0". Then the release the link itself names
+  // (without the ">" a pasted <link> can leave behind).
+  const linkedTag = repo.rest[0] === "releases" && repo.rest[1] === "tag" ? decodeTag(repo.rest.slice(2).join("/")) : ""
+  for (const tag of new Set([...(version ? [version, `v${version}`] : []), ...(linkedTag ? [linkedTag] : [])])) {
+    const tagged = await githubApi<GithubRelease>(`${base}/releases/tags/${encodeURIComponent(tag)}`)
+    if (tagged) return githubReleaseToDownload(tagged, url.toString())
   }
 
   // /releases/latest skips prereleases; fall back to the newest release of any kind

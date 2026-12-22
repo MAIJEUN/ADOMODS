@@ -7,6 +7,8 @@ import {
   refreshDiscordUrl,
 } from "@/lib/discord-cdn"
 
+// Not SVG: it can hold scripts, which would run as this site when the address is opened directly
+const IMAGE_TYPE = /^image\/(png|apng|jpe?g|gif|webp|avif|bmp)\b/i
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 
 const fetchImage = (url: URL) =>
@@ -61,7 +63,7 @@ export async function GET(request: NextRequest) {
     }
 
     const contentType = response.headers.get("content-type") || ""
-    if (!contentType.startsWith("image/")) {
+    if (!IMAGE_TYPE.test(contentType)) {
       return new NextResponse("Not an image", { status: 415 })
     }
 
@@ -75,6 +77,7 @@ export async function GET(request: NextRequest) {
       // Signed Discord URLs expire, so don't pin them forever
       "Cache-Control": "public, max-age=86400, s-maxage=86400",
       "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
     })
     if (contentLength) headers.set("Content-Length", String(contentLength))
 
