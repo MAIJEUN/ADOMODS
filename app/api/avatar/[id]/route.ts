@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { getDiscordUser, isDiscordId } from "@/lib/discord-users"
+import { getDiscordUserPatiently, isDiscordId } from "@/lib/discord-users"
 import { getModDevelopers } from "@/lib/mods"
 import { getModsSafe } from "@/lib/mods-server"
 
@@ -17,7 +17,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   if (!(await getModsSafe()).some((mod) => getModDevelopers(mod).some((dev) => dev.user === id))) return notFound()
 
   try {
-    const user = await getDiscordUser(id)
+    const user = await getDiscordUserPatiently(id)
     if (!user) return notFound()
     const { avatar } = user
     const url = avatar

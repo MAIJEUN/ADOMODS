@@ -68,6 +68,23 @@ export function getDiscordUser(id: string): Promise<DiscordUser | null> {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
+// For someone waiting on the answer: a page with many outdated avatars asks for all of them at once, more than
+// Discord answers in one go. Waits as Discord asks and tries again, up to a limit.
+const PATIENCE_MS = 15_000
+export async function getDiscordUserPatiently(id: string): Promise<DiscordUser | null> {
+  const deadline = Date.now() + PATIENCE_MS
+  for (;;) {
+    try {
+      return await getDiscordUser(id)
+    } catch (error) {
+      // Not all at the same moment again
+      const wait = Math.max(blockedUntil - Date.now(), 0) + 100 + Math.random() * 400
+      if (!(error instanceof RateLimited) || Date.now() + wait > deadline) throw error
+      await sleep(wait)
+    }
+  }
+}
+
 // Nicknames for these users, skipping any that can't be looked up now (they're tried again on a later
 // render). One at a time; a short wait asked by Discord is waited out, a long one skips the rest.
 export async function getDiscordNicknames(ids: string[]): Promise<Map<string, string>> {
