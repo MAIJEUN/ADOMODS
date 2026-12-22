@@ -186,9 +186,9 @@ export function ModFilters({
 
   return (
     <div className="space-y-3">
-      {/* Search, sort and quick filters on one row (the search box takes its own row on phones) */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div role="search" className="relative w-full sm:w-auto sm:min-w-64 sm:flex-1">
+      {/* Search, sort and quick filters on one row; on phones the search box, then the others two by two */}
+      <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
+        <div role="search" className="relative col-span-2 sm:w-auto sm:min-w-64 sm:flex-1">
           <Search aria-hidden className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={searchInputRef}
@@ -202,6 +202,15 @@ export function ModFilters({
             onKeyDown={(e) => e.key === "Escape" && searchQuery && onSearchChange("")}
             className="pl-10 pr-9"
           />
+          {/* The shortcut, for people with a keyboard */}
+          {!searchQuery && (
+            <kbd
+              aria-hidden
+              className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-border px-1.5 font-sans text-xs text-muted-foreground sm:pointer-fine:block"
+            >
+              /
+            </kbd>
+          )}
           {searchQuery && (
             <button
               type="button"
@@ -222,7 +231,7 @@ export function ModFilters({
           {t("list.sort")}
         </span>
         <Select value={sortBy} onValueChange={(value) => onSortChange(value as SortType)}>
-          <SelectTrigger aria-labelledby={sortLabelId} className="w-auto min-w-28 gap-2" data-track="sort">
+          <SelectTrigger aria-labelledby={sortLabelId} className="w-full min-w-28 gap-2 sm:w-auto" data-track="sort">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -246,7 +255,7 @@ export function ModFilters({
             <SelectTrigger
               aria-label={t("source.label")}
               data-track="filter-source"
-              className={`w-auto gap-2 shadow-xs ${filters.source ? pressedClass : unpressedClass}`}
+              className={`w-full gap-2 shadow-xs sm:w-auto ${filters.source ? pressedClass : unpressedClass}`}
             >
               <SelectValue />
             </SelectTrigger>
@@ -263,7 +272,13 @@ export function ModFilters({
             onClear={() => setDevelopers([])}
           />
           {activeCount > 0 && (
-            <Button type="button" variant="ghost" onClick={() => onFiltersChange(() => ({}))} data-track="filter-reset">
+            <Button
+              type="button"
+              variant="ghost"
+              className="col-span-2"
+              onClick={() => onFiltersChange(() => ({}))}
+              data-track="filter-reset"
+            >
               <X />
               {t("list.resetFilters")}
             </Button>
@@ -276,7 +291,7 @@ export function ModFilters({
         <ul aria-label={t("list.developer")} className="flex flex-wrap items-center gap-2">
           {selectedDevelopers.map((id) => {
             const dev = developersById.get(id)
-            const name = dev?.name ?? id
+            const name = dev?.displayName ?? id
             return (
               <li key={id}>
                 <Badge variant="secondary" className="gap-1.5 py-1 pl-1.5 pr-1">

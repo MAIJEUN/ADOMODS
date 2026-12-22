@@ -1,15 +1,15 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import Link from "next/link"
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Loader2, Search } from "lucide-react"
 import { matchesQuery, toChosungKey } from "@/lib/hangul"
-import { formatDate, getDevelopers, type Developer, type Mod } from "@/lib/mods"
+import { formatDate, getDevelopers, type Developer } from "@/lib/mods"
 import { useT } from "@/lib/use-lang"
+import { HoverLink } from "@/components/hover-link"
+import { LoadError } from "@/components/load-error"
 import { useMods } from "@/components/mod-card"
 import { DeveloperAvatar } from "@/components/developer"
 
@@ -21,13 +21,17 @@ const SORTERS: Record<DeveloperSort, (a: Developer, b: Developer) => number> = {
   name: (a, b) => a.displayName.localeCompare(b.displayName, "ko"),
 }
 
-export default function DevelopersList({ initialMods }: { initialMods?: Mod[] }) {
-  const { t, locale } = useT()
-  const { mods, error, isLoading } = useMods(initialMods)
+export default function DevelopersList({ initialDevelopers }: { initialDevelopers: Developer[] }) {
+  const { t, locale, timeZone } = useT()
+  // Only asked for when the page came without any
+  const { mods, error, isLoading, retry } = useMods(undefined, initialDevelopers.length === 0)
   const [query, setQuery] = useState("")
   const [sortBy, setSortBy] = useState<DeveloperSort>("mods")
 
-  const developers = useMemo(() => getDevelopers(mods), [mods])
+  const developers = useMemo(
+    () => (initialDevelopers.length > 0 ? initialDevelopers : getDevelopers(mods)),
+    [initialDevelopers, mods],
+  )
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     return developers
@@ -43,16 +47,17 @@ export default function DevelopersList({ initialMods }: { initialMods?: Mod[] })
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="mr-auto text-2xl font-bold">{t("devs.title")}</h1>
-        <Badge variant="secondary" className="px-3 py-1">
+        <Badge variant="secondary" role="status" className="px-3 py-1">
           {t("devs.count", { n: shown.length })}
         </Badge>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative w-full max-w-md flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search aria-hidden className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
+            aria-label={t("devs.search")}
             placeholder={t("devs.search")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -77,19 +82,16 @@ export default function DevelopersList({ initialMods }: { initialMods?: Mod[] })
         </div>
       )}
 
-      {error && (
-        <Card className="border-destructive">
-          <CardHeader>
-            <CardTitle className="text-destructive">{t("common.error")}</CardTitle>
-            <CardDescription>{t("common.loadError")}</CardDescription>
-          </CardHeader>
-        </Card>
+      {error && <LoadError onRetry={retry} />}
+
+      {!isLoading && !error && shown.length === 0 && (
+        <p className="py-16 text-center text-sm text-muted-foreground">{t("list.noResults")}</p>
       )}
 
       {!isLoading && !error && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map((dev) => (
-            <Link
+            <HoverLink
               key={dev.id}
               href={dev.href}
               className="flex items-center gap-4 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-accent/40"
@@ -107,11 +109,11 @@ export default function DevelopersList({ initialMods }: { initialMods?: Mod[] })
                 <p className="text-sm text-muted-foreground">{t("dev.modCount", { n: dev.modCount })}</p>
                 {dev.latestUpload && (
                   <p className="text-xs text-muted-foreground">
-                    {t("devs.latest", { date: formatDate(dev.latestUpload, locale) })}
+                    {t("devs.latest", { date: formatDate(dev.latestUpload, locale, timeZone) })}
                   </p>
                 )}
               </div>
-            </Link>
+            </HoverLink>
           ))}
         </div>
       )}

@@ -31,13 +31,13 @@ export function SiteNav() {
   ]
 
   return (
-    <nav className="flex items-center gap-1 sm:gap-2">
+    <nav className="flex items-center gap-0.5 sm:gap-2">
       {links.map((link) => (
         <Link
           key={link.href}
           href={link.href}
           aria-current={link.active ? "page" : undefined}
-          className={`rounded-md px-2 py-1 text-sm transition-colors ${
+          className={`rounded-md px-1.5 py-1 text-sm sm:px-2 transition-colors ${
             link.active ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground"
           }`}
         >
@@ -48,10 +48,11 @@ export function SiteNav() {
         <SelectTrigger
           size="sm"
           aria-label={t("lang.label")}
-          className="ml-1 gap-1.5 border-transparent bg-transparent text-muted-foreground shadow-none hover:text-foreground dark:bg-transparent dark:hover:bg-transparent"
+          className="gap-1.5 border-transparent px-1.5 sm:ml-1 sm:px-3 bg-transparent text-muted-foreground shadow-none hover:text-foreground dark:bg-transparent dark:hover:bg-transparent"
         >
           <Flag lang={lang} />
-          {LANG_NAMES[lang]}
+          {/* The flag alone on phones, where the longer languages would push the header past the screen */}
+          <span className="hidden sm:inline">{LANG_NAMES[lang]}</span>
         </SelectTrigger>
         <SelectContent align="end">
           {LANGS.map((code) => (

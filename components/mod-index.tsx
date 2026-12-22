@@ -1,9 +1,9 @@
 "use client"
 
-import Link from "next/link"
 import { BackButton } from "@/components/back-button"
+import { HoverLink } from "@/components/hover-link"
 import { DiscordText } from "@/components/mod-markdown"
-import { formatDate } from "@/lib/mods"
+import { formatDate, formatVersion } from "@/lib/mods"
 import { useT } from "@/lib/use-lang"
 
 export interface ModIndexEntry {
@@ -17,7 +17,7 @@ export interface ModIndexEntry {
 // /mods: every listed mod by name, as plain links. Lets people scan the whole list at once, and gives
 // search engines a crawlable path to every mod page (the home page only renders the first few).
 export default function ModIndex({ entries }: { entries: ModIndexEntry[] }) {
-  const { t, locale } = useT()
+  const { t, locale, timeZone } = useT()
 
   return (
     <div className="space-y-6">
@@ -29,11 +29,11 @@ export default function ModIndex({ entries }: { entries: ModIndexEntry[] }) {
       <ul className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
         {entries.map((entry) => (
           <li key={entry.href} className="border-b border-border py-2.5">
-            <Link href={entry.href} className="font-medium break-words hover:underline">
+            <HoverLink href={entry.href} className="font-medium break-words hover:underline">
               <DiscordText text={entry.name} />
-            </Link>
+            </HoverLink>
             <p className="mt-0.5 truncate text-xs text-muted-foreground">
-              {[entry.uploader, entry.version && `v${entry.version}`, entry.uploadedTimestamp && formatDate(entry.uploadedTimestamp, locale)]
+              {[entry.uploader, entry.version && formatVersion(entry.version), entry.uploadedTimestamp && formatDate(entry.uploadedTimestamp, locale, timeZone)]
                 .filter(Boolean)
                 .join(" · ")}
             </p>

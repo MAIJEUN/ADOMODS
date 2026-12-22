@@ -12,6 +12,7 @@ import { rememberUploaderNames } from "@/lib/mentions"
 import {
   formatDate,
   formatShortDate,
+  formatVersion,
   getDownloadUrl,
   getModHref,
   getModId,
@@ -36,9 +37,9 @@ const fetcher = async (url: string) => {
 }
 
 // `initialMods` comes from the server render; when present the client doesn't refetch on mount
-export function useMods(initialMods?: Mod[]) {
+export function useMods(initialMods?: Mod[], enabled = true) {
   const hasInitial = !!initialMods && initialMods.length > 0
-  const { data, error, isLoading } = useSWR("/api/mods", fetcher, {
+  const { data, error, isLoading, mutate } = useSWR(enabled ? "/api/mods" : null, fetcher, {
     revalidateOnFocus: false,
     fallbackData: hasInitial ? initialMods : undefined,
     revalidateOnMount: !hasInitial,
@@ -50,7 +51,8 @@ export function useMods(initialMods?: Mod[]) {
     rememberUploaderNames(list)
     return list
   }, [data])
-  return { mods, error: error as Error | undefined, isLoading }
+  // A failed refresh (after losing the connection, say) keeps showing the list there already is
+  return { mods, error: mods.length === 0 && !!error, isLoading, retry: () => void mutate() }
 }
 
 export function FavoriteButton({ mod, className, showLabel }: { mod: Mod; className?: string; showLabel?: boolean }) {
@@ -107,11 +109,11 @@ export const ModCard = memo(function ModCard({
   // Above-the-fold cards load their thumbnail immediately
   eager?: boolean
 }) {
-  const { t, locale, lang } = useT()
+  const { t, locale, lang, timeZone } = useT()
   const isNew = isUploadedWithin(mod, NEW_MOD_DAYS)
   const summary = getModSummary(mod, lang)
   // Expired/deleted thumbnails are dropped instead of showing a broken image
-  const thumbnail = useImageFallback()
+  const thumbnail = useImageFallback(mod.thumbnail)
 
   // The whole card opens the details, except its own links and buttons
   const handleCardClick = (e: MouseEvent<HTMLDivElement>) => {
@@ -119,7 +121,7 @@ export const ModCard = memo(function ModCard({
     onOpen(mod)
   }
 
-  const version = mod.version && (/^\d/.test(mod.version) ? `v${mod.version}` : mod.version)
+  const version = mod.version && formatVersion(mod.version)
 
   // content-visibility lets the browser skip style/layout for off-screen cards (opening a dialog restyles the page)
   return (
@@ -188,9 +190,9 @@ export const ModCard = memo(function ModCard({
             <time
               className="shrink-0"
               dateTime={new Date(mod.uploadedTimestamp).toISOString()}
-              title={formatDate(mod.uploadedTimestamp, locale)}
+              title={formatDate(mod.uploadedTimestamp, locale, timeZone)}
             >
-              {formatShortDate(mod.uploadedTimestamp, locale)}
+              {formatShortDate(mod.uploadedTimestamp, locale, timeZone)}
             </time>
           </>
         )}

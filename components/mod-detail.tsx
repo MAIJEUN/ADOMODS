@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
-import Link from "next/link"
+import dynamic from "next/dynamic"
 import { usePathname } from "next/navigation"
 import useSWRImmutable from "swr/immutable"
 import { Badge } from "@/components/ui/badge"
@@ -12,6 +12,7 @@ import { stripDiscordEmoji } from "@/lib/discord-markdown"
 import {
   findModByKey,
   formatDate,
+  formatVersion,
   getDiscordMessageUrl,
   getDownloadUrl,
   getModDevelopers,
@@ -27,7 +28,9 @@ import { trackOnce } from "@/lib/track"
 import { useT } from "@/lib/use-lang"
 import { DownloadButton } from "@/components/download-button"
 import { DeveloperAvatar, DeveloperLink } from "@/components/developer"
-import { DiscordText, GithubMarkdown, ImageWithFallback, ModDescription } from "@/components/mod-markdown"
+import { HoverLink } from "@/components/hover-link"
+import { DiscordText, ImageWithFallback, ModDescription } from "@/components/mod-markdown"
+import { useImageFallback } from "@/components/use-image-fallback"
 import { FavoriteButton } from "@/components/mod-card"
 import { BranchPicker, OlderVersionNotice, useModVersion, VersionPicker, type ModVersionState } from "@/components/mod-version"
 import {
@@ -36,6 +39,9 @@ import {
   useChangelogTranslation,
   useDescriptionTranslation,
 } from "@/components/mod-translate"
+
+// Its HTML parser is large and only modlist.org texts need it, so it isn't part of every page's script
+const GithubMarkdown = dynamic(() => import("@/components/github-markdown").then((m) => m.GithubMarkdown))
 
 // Main column: what the mod is (description and reference image)
 function ModDetailMain({ mod, versionState }: { mod: Mod; versionState: ModVersionState }) {
@@ -50,7 +56,7 @@ function ModDetailMain({ mod, versionState }: { mod: Mod; versionState: ModVersi
             <h2 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
               {t("detail.description")}
               {/* Makes clear the text below belongs to the older version picked in the sidebar */}
-              {!versionState.isLatest && <Badge variant="outline">v{mod.version}</Badge>}
+              {!versionState.isLatest && <Badge variant="outline">{formatVersion(mod.version ?? "")}</Badge>}
             </h2>
             <TranslateButton translation={translation} />
           </div>
@@ -130,15 +136,16 @@ function ChangelogSection({ mod, changelog, branch }: { mod: Mod; changelog: str
 
 // The mod's icon from modlist.org, next to its name
 export function ModLogo({ mod, className }: { mod: Mod; className?: string }) {
-  const [failed, setFailed] = useState(false)
   const src = safeExternalUrl(mod.modlist?.logo)
+  const { failed, ref, onError } = useImageFallback(src ?? "")
   if (!src || failed) return null
   return (
     <img
       src={src}
       alt=""
       decoding="async"
-      onError={() => setFailed(true)}
+      ref={ref}
+      onError={onError}
       className={`shrink-0 rounded-lg border border-border bg-muted object-cover ${className ?? ""}`}
     />
   )
@@ -212,7 +219,7 @@ function ModDetailActions({ mod, versionState }: { mod: Mod; versionState: ModVe
         trackMod={getModKey(mod)}
         size="lg"
         className="w-full"
-        label={mod.version ? t("detail.downloadVersion", { v: mod.version }) : undefined}
+        label={mod.version ? t("detail.downloadVersion", { v: formatVersion(mod.version) }) : undefined}
       />
 
       <SidebarSection title={t("detail.versionTitle")}>
@@ -250,8 +257,9 @@ type Dependency = NonNullable<NonNullable<Mod["modlist"]>["dependencies"]>[numbe
 
 // A mod this one needs: its page here, or its modlist.org page when it isn't listed here
 function DependencyRow({ dep }: { dep: Dependency }) {
-  const [logoFailed, setLogoFailed] = useState(false)
-  const logo = !logoFailed && safeExternalUrl(dep.logo)
+  const src = safeExternalUrl(dep.logo)
+  const { failed, ref, onError } = useImageFallback(src ?? "")
+  const logo = !failed && src
   const body = (
     <>
       {logo ? (
@@ -259,7 +267,8 @@ function DependencyRow({ dep }: { dep: Dependency }) {
           src={logo}
           alt=""
           decoding="async"
-          onError={() => setLogoFailed(true)}
+          ref={ref}
+          onError={onError}
           className="h-6 w-6 shrink-0 rounded-md border border-border bg-muted object-cover"
         />
       ) : (
@@ -283,9 +292,9 @@ function DependencyRow({ dep }: { dep: Dependency }) {
       {body}
     </a>
   ) : (
-    <Link href={dep.href} className={className}>
+    <HoverLink href={dep.href} className={className}>
       {body}
-    </Link>
+    </HoverLink>
   )
 }
 
@@ -353,7 +362,7 @@ function SourceLink({ repos, modKey }: { repos: SourceRepo[]; modKey: string }) 
 
 // Sidebar, below: info, links, favorite and share
 function ModDetailMeta({ latestMod, mod }: { latestMod: Mod; mod: Mod }) {
-  const { t, locale } = useT()
+  const { t, locale, timeZone } = useT()
   const discordUrl = getDiscordMessageUrl(mod)
   const sourceRepos = getSourceRepos(mod)
   const modlistUrl = latestMod.modlist ? modlistPageUrl(latestMod.modlist.slug) : null
@@ -383,7 +392,7 @@ function ModDetailMeta({ latestMod, mod }: { latestMod: Mod; mod: Mod }) {
           {mod.uploadedTimestamp && (
             <div className="flex items-center justify-between gap-3">
               <dt className="text-muted-foreground">{t("detail.uploaded")}</dt>
-              <dd>{formatDate(mod.uploadedTimestamp, locale)}</dd>
+              <dd>{formatDate(mod.uploadedTimestamp, locale, timeZone)}</dd>
             </div>
           )}
           {latestMod.category && (

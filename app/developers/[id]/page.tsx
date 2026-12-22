@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { notFound, permanentRedirect } from "next/navigation"
 import DeveloperProfile from "@/components/developer-profile"
 import { getDeveloperInfo, getDevelopers, isModOfDeveloper, resolveDeveloper, type Mod } from "@/lib/mods"
-import { getModsSafe } from "@/lib/mods-server"
+import { fetchAllMods } from "@/lib/mods-server"
 import { fetchModlistTeam, fetchModlistTeams, type TeamLink, type TeamMemberLink } from "@/lib/modlist"
 
 type Props = { params: Promise<{ id: string }> }
@@ -23,8 +23,10 @@ const decodeId = (id: string) => {
 
 // The URL key is a handle (current or old) or a user ID
 async function findDeveloper(key: string) {
-  const mods = await getModsSafe()
+  const { mods, complete } = await fetchAllMods()
   const developer = resolveDeveloper(mods, key)
+  // They may be on the source that's down: an error isn't cached, a 404 would be
+  if (!developer && !complete) throw new Error("Not every mod source could be loaded")
   const id = developer?.id ?? key
   // Newest first: the newest mod has the current handle
   const devMods = mods
@@ -88,11 +90,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function DeveloperPage({ params }: Props) {
   const key = decodeId((await params).id)
   const { mods, developer, id, devMods } = await findDeveloper(key)
-  // An empty list means the API failed; let the client retry instead of a hard 404
-  if (mods.length > 0 && !developer) notFound()
+  if (!developer) notFound()
   // User IDs and old handles go to the current handle's address
-  if (developer && developer.path !== `/developers/${encodeURIComponent(key)}`) permanentRedirect(developer.path)
+  if (developer.path !== `/developers/${encodeURIComponent(key)}`) permanentRedirect(developer.path)
   // Only this developer's mods are sent with the page
-  const { members, teams } = developer ? await teamLinks(mods, id) : { members: undefined, teams: undefined }
+  const { members, teams } = await teamLinks(mods, id)
   return <DeveloperProfile developerId={id} initialMods={devMods} members={members} teams={teams} />
 }

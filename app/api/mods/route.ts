@@ -3,9 +3,10 @@ import { fetchAllMods } from "@/lib/mods-server"
 
 export async function GET() {
   try {
-    const mods = await fetchAllMods()
+    const { mods, complete } = await fetchAllMods()
     return NextResponse.json(mods, {
-      headers: { "Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600" },
+      // A list missing one source is only kept until the next try
+      headers: { "Cache-Control": complete ? "public, s-maxage=900, stale-while-revalidate=3600" : "public, s-maxage=60" },
     })
   } catch (error) {
     console.error("Mods API fetch error:", error)

@@ -184,7 +184,7 @@ export function BranchPicker({ state, className }: { state: ModVersionState; cla
 }
 
 export function VersionPicker({ state, className }: { state: ModVersionState; className?: string }) {
-  const { t, locale } = useT()
+  const { t, locale, timeZone } = useT()
   const latest = state.versions[0]?.version
 
   return (
@@ -199,7 +199,7 @@ export function VersionPicker({ state, className }: { state: ModVersionState; cl
             {v.version === latest && <span className="text-xs text-primary">{t("detail.versionLatest")}</span>}
             {v.uploadedTimestamp && (
               <span className="text-xs text-muted-foreground">
-                {new Date(v.uploadedTimestamp).toLocaleDateString(locale)}
+                {new Date(v.uploadedTimestamp).toLocaleDateString(locale, { timeZone })}
               </span>
             )}
           </SelectItem>

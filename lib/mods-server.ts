@@ -20,22 +20,34 @@ async function addDiscordNicknames(mods: Mod[]): Promise<Mod[]> {
 }
 
 // Both listings as one. The bot's list is required (without it most pages would be missing); modlist.org
-// failing leaves its mods out until the next refresh.
-export async function fetchAllMods(): Promise<Mod[]> {
+// failing leaves its mods out (`complete` is false then).
+export async function fetchAllMods(): Promise<{ mods: Mod[]; complete: boolean }> {
   const [bot, modlist] = await Promise.all([
     fetchModsFromUpstream(),
     fetchModlistMods().catch((error) => {
       console.error("modlist.org fetch error:", error)
-      return []
+      return null
     }),
   ])
-  return addDiscordNicknames(mergeModlist(bot, modlist, isListedMod))
+  return { mods: await addDiscordNicknames(mergeModlist(bot, modlist ?? [], isListedMod)), complete: modlist !== null }
 }
 
-// For server-rendered pages: never fail the render, the client refetches if this comes back empty
+const isBuild = process.env.NEXT_PHASE === "phase-production-build"
+
+// For cached list pages. Whatever a page renders is kept for an hour, so when a source is down this throws:
+// Next.js then keeps serving the last good page and tries again soon. A build has no earlier page to keep, so
+// it takes what there is (the client refetches when that's nothing).
+export async function getListPageMods(): Promise<Mod[]> {
+  if (isBuild) return getModsSafe()
+  const { mods, complete } = await fetchAllMods()
+  if (!complete) throw new Error("Not every mod source could be loaded")
+  return mods
+}
+
+// For anything that can do without the list: empty when it can't be loaded
 export async function getModsSafe(): Promise<Mod[]> {
   try {
-    return await fetchAllMods()
+    return (await fetchAllMods()).mods
   } catch (error) {
     console.error("Mods fetch error:", error)
     return []

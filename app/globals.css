@@ -137,6 +137,20 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+  /* Still turns: it's the only sign that something is loading */
+  .animate-spin {
+    animation-duration: 1.5s !important;
+  }
+}
+
 @layer base {
   /* Korean wraps between words, not inside them. Only for the Korean UI: keep-all leaves Chinese text
      nowhere to wrap but the line end, which overflow-wrap then breaks */

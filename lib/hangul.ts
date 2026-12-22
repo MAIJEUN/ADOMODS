@@ -18,7 +18,14 @@ export const isChosungQuery = (query: string) => /^[ㄱ-ㅎ\s]+$/.test(query) &&
 // Search key for consonant queries: initials with whitespace removed
 export const toChosungKey = (text: string) => toChosung(text).replace(/\s+/g, "")
 
-// Matches normally, or by initial consonants when the query is all consonants
-// (chosungHaystack comes from toChosungKey)
-export const matchesQuery = (haystack: string, chosungHaystack: string, query: string) =>
-  isChosungQuery(query) ? chosungHaystack.includes(query.replace(/\s+/g, "")) : haystack.includes(query)
+// Spaces, hyphens and the like, which people leave out or add ("key viewer" for KeyViewer)
+const compact = (text: string) => text.replace(/[ \t_.-]+/g, "")
+
+// Matches when every word of the query is somewhere in the text, or the whole query is once spaces are
+// ignored; by initial consonants when the query is all consonants (chosungHaystack comes from toChosungKey)
+export function matchesQuery(haystack: string, chosungHaystack: string, query: string) {
+  if (isChosungQuery(query)) return chosungHaystack.includes(query.replace(/\s+/g, ""))
+  if (query.split(/\s+/).every((word) => haystack.includes(word))) return true
+  const joined = compact(query)
+  return joined.length > 1 && compact(haystack).includes(joined)
+}

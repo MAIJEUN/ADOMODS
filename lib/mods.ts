@@ -140,7 +140,9 @@ export const normalizeMods = (data: unknown): Mod[] => {
   return obj?.mods || obj?.data || []
 }
 
-export const formatDate = (timestamp?: number, locale = "ko-KR") => {
+// Dates take the timezone from useT(): the server renders in Korean time, and the browser has to start with the
+// same text before switching to its own (else React throws the server-rendered page away)
+export const formatDate = (timestamp: number | undefined, locale: string, timeZone: string) => {
   if (!timestamp) {
     const unknown: Record<string, string> = { ko: "알 수 없음", zh: "未知", ja: "不明", fr: "Inconnu" }
     return unknown[locale.slice(0, 2)] ?? "Unknown"
@@ -149,14 +151,16 @@ export const formatDate = (timestamp?: number, locale = "ko-KR") => {
     year: "numeric",
     month: "long",
     day: "numeric",
+    timeZone,
   })
 }
 
 // Short date for cards: "11. 17." this year, "2025. 3. 4." for older uploads
-export const formatShortDate = (timestamp: number, locale = "ko-KR") => {
+export const formatShortDate = (timestamp: number, locale: string, timeZone: string) => {
   const date = new Date(timestamp)
-  const thisYear = date.getFullYear() === new Date().getFullYear()
-  return date.toLocaleDateString(locale, { year: thisYear ? undefined : "numeric", month: "numeric", day: "numeric" })
+  const yearOf = (d: Date) => d.toLocaleDateString("en-US", { year: "numeric", timeZone })
+  const thisYear = yearOf(date) === yearOf(new Date())
+  return date.toLocaleDateString(locale, { year: thisYear ? undefined : "numeric", month: "numeric", day: "numeric", timeZone })
 }
 
 // Mods shown in lists (mod list, recent row, developer pages and counts): only entries with a
@@ -174,6 +178,9 @@ export function getModVersions(mod: Mod): ModVersion[] {
   }
   return [...versions].sort((a, b) => (b.uploadedTimestamp || 0) - (a.uploadedTimestamp || 0))
 }
+
+// "1.2.0" as "v1.2.0"; versions that don't start with a number stay as they are
+export const formatVersion = (version: string) => (/^\d/.test(version) ? `v${version}` : version)
 
 // Identifier used for favorites
 export const getModId = (mod: Mod) => String(mod._id ?? mod.id)
@@ -217,6 +224,15 @@ export const getDiscordMessageUrl = (mod: Mod) => {
 
 // Discord user ID is stable across username changes; fall back to the name for older entries
 export const getDeveloperId = (dev: DeveloperRef) => dev.user || dev.cachedUsername || null
+
+// Just the credit fields, when the ref is a whole mod
+export const toDeveloperRef = ({ user, cachedUsername, cachedAvatar, isTeam, displayName }: DeveloperRef): DeveloperRef => ({
+  user,
+  cachedUsername,
+  cachedAvatar,
+  isTeam,
+  displayName,
+})
 
 // Everyone a mod is credited to, the uploader (or team) first
 export const getModDevelopers = (mod: Mod): DeveloperRef[] => (mod.developers?.length ? mod.developers : [mod])
@@ -343,7 +359,19 @@ export async function fetchModsFromUpstream(): Promise<Mod[]> {
   if (!response.ok) {
     throw new Error(`API returned ${response.status}`)
   }
-  return normalizeMods(await response.json()).map(slimMod)
+  return dropOldDuplicates(normalizeMods(await response.json()).map(slimMod))
+}
+
+// The bot addresses mods by name, but its list can hold an older entry under the same one: only the newest is
+// the mod, and the other would be a second card opening the wrong page
+function dropOldDuplicates(mods: Mod[]) {
+  const newest = new Map<string, Mod>()
+  for (const mod of mods) {
+    if (!isListedMod(mod)) continue
+    const other = newest.get(mod.name)
+    if (!other || (mod.uploadedTimestamp || 0) > (other.uploadedTimestamp || 0)) newest.set(mod.name, mod)
+  }
+  return mods.filter((mod) => !isListedMod(mod) || newest.get(mod.name) === mod)
 }
 
 // One mod: GET {MODS_API_URL}{name}/ (latest, with its version history) or {MODS_API_URL}{name}/{version}

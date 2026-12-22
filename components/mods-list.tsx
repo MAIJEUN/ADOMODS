@@ -29,11 +29,12 @@ import { useT } from "@/lib/use-lang"
 import { isPlainClick, ModCard, useMods } from "@/components/mod-card"
 import { useModDialog } from "@/components/mod-detail"
 import { DiscordText } from "@/components/mod-markdown"
+import { LoadError } from "@/components/load-error"
 import { HorizontalScroller } from "@/components/horizontal-scroller"
 
 // "10/14" style date for the compact recent row
-const formatShortDate = (timestamp: number | undefined, locale: string) =>
-  timestamp ? new Date(timestamp).toLocaleDateString(locale, { month: "numeric", day: "numeric" }) : ""
+const formatShortDate = (timestamp: number | undefined, locale: string, timeZone: string) =>
+  timestamp ? new Date(timestamp).toLocaleDateString(locale, { month: "numeric", day: "numeric", timeZone }) : ""
 
 // Leading emoji like <:name:id> shouldn't decide the alphabetical order
 const sortName = (mod: Mod) => stripDiscordEmoji(mod.name || "")
@@ -100,7 +101,7 @@ function LoadMoreSentinel({ onLoadMore }: { onLoadMore: () => void }) {
 }
 
 function RecentMods({ mods, onOpen }: { mods: Mod[]; onOpen: (mod: Mod) => void }) {
-  const { t, locale } = useT()
+  const { t, locale, timeZone } = useT()
   if (mods.length === 0) return null
 
   return (
@@ -123,7 +124,7 @@ function RecentMods({ mods, onOpen }: { mods: Mod[]; onOpen: (mod: Mod) => void 
             </span>
             <span className="flex items-center gap-2 text-xs text-muted-foreground">
               <span className="truncate">{getDisplayName(mod)}</span>
-              <span className="ml-auto shrink-0">{formatShortDate(mod.uploadedTimestamp, locale)}</span>
+              <span className="ml-auto shrink-0">{formatShortDate(mod.uploadedTimestamp, locale, timeZone)}</span>
             </span>
           </a>
         ))}
@@ -148,7 +149,6 @@ export default function ModsList({ initialMods }: { initialMods?: Mod[] }) {
     }, 300)
     return () => clearTimeout(timer)
   }, [searchQuery])
-
 
   // A query in the URL wins over the remembered state (shared links, reloads)
   useEffect(() => {
@@ -182,7 +182,7 @@ export default function ModsList({ initialMods }: { initialMods?: Mod[] }) {
     return () => document.removeEventListener("keydown", onKeyDown)
   }, [])
 
-  const { mods: modsArray, error, isLoading } = useMods(initialMods)
+  const { mods: modsArray, error, isLoading, retry } = useMods(initialMods)
   const { openMod, dialog } = useModDialog(modsArray)
   const { favorites } = useFavorites()
 
@@ -194,6 +194,7 @@ export default function ModsList({ initialMods }: { initialMods?: Mod[] }) {
         modsArray.map((mod) => [
           mod,
           {
+            name: sortName(mod).toLowerCase(),
             text: [mod.name, mod.description, mod.modlist?.summary, mod.author, ...getModDevelopers(mod).flatMap((dev) => [dev.cachedUsername, dev.displayName])]
               .filter(Boolean)
               .join("\n")
@@ -212,6 +213,12 @@ export default function ModsList({ initialMods }: { initialMods?: Mod[] }) {
 
   const filteredAndSortedMods = useMemo(() => {
     const query = debouncedSearch.trim().toLowerCase()
+    const nameHits = query
+      ? new Set(modsArray.filter((mod) => {
+          const name = searchIndex.get(mod)!.name
+          return matchesQuery(name, toChosungKey(name), query)
+        }))
+      : null
     return modsArray
       .filter((mod: Mod) => {
         if (!isListedMod(mod)) return false
@@ -230,6 +237,8 @@ export default function ModsList({ initialMods }: { initialMods?: Mod[] }) {
       .sort((a: Mod, b: Mod) => {
         switch (sortBy) {
           case "newest":
+            // Searching: mods named like that before ones that only mention it
+            if (nameHits && nameHits.has(a) !== nameHits.has(b)) return nameHits.has(a) ? -1 : 1
             return (b.uploadedTimestamp || 0) - (a.uploadedTimestamp || 0)
           case "oldest":
             return (a.uploadedTimestamp || 0) - (b.uploadedTimestamp || 0)
@@ -323,18 +332,7 @@ export default function ModsList({ initialMods }: { initialMods?: Mod[] }) {
       )}
 
       {/* Error State */}
-      {error && (
-        <Card className="border-destructive">
-          <CardHeader>
-            <CardTitle className="text-destructive">{t("common.error")}</CardTitle>
-            <CardDescription>
-              {t("common.loadError")}
-              <br />
-              <span className="text-xs font-mono mt-2 block">{error.message}</span>
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      )}
+      {error && <LoadError onRetry={retry} />}
 
       {/* Mods Grid */}
       {!isLoading && !error && (

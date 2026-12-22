@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import DevelopersList from "@/components/developers-list"
-import { getModsSafe } from "@/lib/mods-server"
+import { getDevelopers, toDeveloperRef } from "@/lib/mods"
+import { getListPageMods } from "@/lib/mods-server"
 
 export const revalidate = 3600
 
@@ -11,5 +12,7 @@ export const metadata: Metadata = {
 }
 
 export default async function DevelopersPage() {
-  return <DevelopersList initialMods={await getModsSafe()} />
+  // Only what the list shows, not every mod's description
+  const developers = getDevelopers(await getListPageMods()).map((dev) => ({ ...dev, avatarMod: toDeveloperRef(dev.avatarMod) }))
+  return <DevelopersList initialDevelopers={developers} />
 }

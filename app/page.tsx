@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import ModsList from "@/components/mods-list"
-import { getModsSafe } from "@/lib/mods-server"
+import { getListPageMods } from "@/lib/mods-server"
 import { siteUrl } from "@/lib/site"
 
 // Rendered with data on the server and regenerated at most hourly, like the mod data it shows (lib/mods.ts)
@@ -19,7 +19,7 @@ const websiteJsonLd = {
 }
 
 export default async function Home() {
-  const mods = await getModsSafe()
+  const mods = await getListPageMods()
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }} />

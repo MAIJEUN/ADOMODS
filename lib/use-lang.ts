@@ -46,8 +46,16 @@ export function useLang(): Lang {
   return useSyncExternalStore(subscribe, readLang, () => "ko")
 }
 
+// The visitor's timezone, for dates. Like the language, the server's guess (Korea) is used until hydration.
+const DEFAULT_TIME_ZONE = "Asia/Seoul"
+let timeZone: string | undefined
+const readTimeZone = () => (timeZone ??= Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_TIME_ZONE)
+const neverChanges = () => () => {}
+const useTimeZone = () => useSyncExternalStore(neverChanges, readTimeZone, () => DEFAULT_TIME_ZONE)
+
 export function useT() {
   const lang = useLang()
+  const timeZone = useTimeZone()
   const t = useCallback((key: TranslationKey, vars?: Record<string, string | number>) => translate(lang, key, vars), [lang])
-  return { t, lang, locale: localeOf(lang) }
+  return { t, lang, locale: localeOf(lang), timeZone }
 }

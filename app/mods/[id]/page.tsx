@@ -4,7 +4,7 @@ import ModPage from "@/components/mod-page"
 import { stripDiscordEmoji } from "@/lib/discord-markdown"
 import { proxyImage } from "@/lib/image-proxy"
 import { findModByKey, getDownloadUrl, getModHref, getModKey, type Mod } from "@/lib/mods"
-import { getModsSafe } from "@/lib/mods-server"
+import { fetchAllMods } from "@/lib/mods-server"
 import { siteUrl } from "@/lib/site"
 import { getMentionedUploaderNames } from "@/lib/mentions"
 
@@ -26,8 +26,11 @@ const decodeId = (id: string) => {
 }
 
 async function findMod(key: string) {
-  const mods = await getModsSafe()
-  return { mods, mod: findModByKey(mods, key) }
+  const { mods, complete } = await fetchAllMods()
+  const mod = findModByKey(mods, key)
+  // It may be on the source that's down: an error isn't cached, a 404 would be
+  if (!mod && !complete) throw new Error("Not every mod source could be loaded")
+  return { mods, mod }
 }
 
 // Rough plain-text version of a Discord-markdown description for link previews
@@ -128,18 +131,17 @@ function ModJsonLd({ mod }: { mod: Mod }) {
 export default async function ModRoute({ params }: Props) {
   const key = decodeId((await params).id)
   const { mods, mod } = await findMod(key)
-  // An empty list means the API failed; let the client retry instead of a hard 404
-  if (mods.length > 0 && !mod) notFound()
+  if (!mod) notFound()
   // Links from before mod pages were addressed by name
-  if (mod && getModKey(mod) !== key) permanentRedirect(getModHref(mod))
+  if (getModKey(mod) !== key) permanentRedirect(getModHref(mod))
   return (
     <>
-      {mod && !mod.hideFromSearch && <ModJsonLd mod={mod} />}
+      {!mod.hideFromSearch && <ModJsonLd mod={mod} />}
       <ModPage
         modId={key}
-        initialMods={mod ? [mod] : undefined}
+        initialMods={[mod]}
         // Only this mod is sent with the page; these let its mentions of other uploaders show names
-        mentionNames={getMentionedUploaderNames(mod?.description, mods)}
+        mentionNames={getMentionedUploaderNames(mod.description, mods)}
       />
     </>
   )

@@ -90,14 +90,14 @@ const TIMESTAMP_FORMATS: Record<string, Intl.DateTimeFormatOptions> = {
   F: { dateStyle: "full", timeStyle: "short" },
 }
 
-const formatDiscordTimestamp = (lang: Lang, seconds: number, style = "f") => {
+export const formatDiscordTimestamp = (lang: Lang, timeZone: string, seconds: number, style = "f") => {
   const date = new Date(seconds * 1000)
   if (style === "R") {
     const diff = seconds - Date.now() / 1000
     const [unit, size] = RELATIVE_UNITS.find(([, s]) => Math.abs(diff) >= s) ?? RELATIVE_UNITS[RELATIVE_UNITS.length - 1]
     return new Intl.RelativeTimeFormat(lang, { numeric: "auto" }).format(Math.round(diff / size), unit)
   }
-  return date.toLocaleString(localeOf(lang), TIMESTAMP_FORMATS[style] ?? TIMESTAMP_FORMATS.f)
+  return date.toLocaleString(localeOf(lang), { ...(TIMESTAMP_FORMATS[style] ?? TIMESTAMP_FORMATS.f), timeZone })
 }
 
 // <:name:id> or <a:name:id> (animated)
@@ -140,12 +140,8 @@ function splitInline(value: string, lang: Lang): MdNode[] {
         }),
       )
     } else if (ts) {
-      const seconds = Number(ts)
-      nodes.push(
-        element("time", { className: ["rounded", "bg-muted", "px-1"], title: formatDiscordTimestamp(lang, seconds, "F") }, [
-          { type: "text", value: formatDiscordTimestamp(lang, seconds, tsStyle) },
-        ]),
-      )
+      // Written out when rendering (components/mod-markdown), where the reader's timezone is known
+      nodes.push(element("time", { "data-seconds": ts, "data-style": tsStyle }))
     } else if (userId) {
       // Shown as @ID, or the name when the user uploaded a mod (resolved when rendering, components/mod-markdown)
       nodes.push(element("span", { className: MENTION_CLASS, dataUserId: userId }, [{ type: "text", value: `@${userId}` }]))
@@ -226,7 +222,7 @@ function remarkDiscord(options: { lang: Lang }) {
 
 const pluginsByLang = {} as Record<Lang, Options["remarkPlugins"]>
 
-// Mention labels and timestamps are rendered in the given language
+// Mention labels are rendered in the given language
 export const getDiscordRemarkPlugins = (lang: Lang) =>
   (pluginsByLang[lang] ??= [
     // Discord has no single-tilde strikethrough

@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useMemo, useState } from "react"
-import Link from "next/link"
+import { HoverLink } from "@/components/hover-link"
 import { proxyImage } from "@/lib/image-proxy"
 import { getAvatarUrl, getDeveloperHref, getDisplayName, getModDevelopers, type DeveloperRef, type Mod } from "@/lib/mods"
 import { useT } from "@/lib/use-lang"
@@ -70,9 +70,9 @@ export function DeveloperLink({ mod, className }: { mod: DeveloperRef; className
   const href = getDeveloperHref(mod)
   if (!href) return <span className={className}>{getDisplayName(mod)}</span>
   return (
-    <Link href={href} className={`hover:underline ${className ?? ""}`}>
+    <HoverLink href={href} className={`hover:underline ${className ?? ""}`}>
       {getDisplayName(mod) || t("common.unknownDeveloper")}
-    </Link>
+    </HoverLink>
   )
 }
 

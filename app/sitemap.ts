@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next"
 import { getDevelopers, getModHref, isListedMod } from "@/lib/mods"
-import { getModsSafe } from "@/lib/mods-server"
+import { getListPageMods } from "@/lib/mods-server"
 import { siteUrl } from "@/lib/site"
 
 export const revalidate = 3600
@@ -8,7 +8,7 @@ export const revalidate = 3600
 // Every listed mod and developer page, so search engines find pages that are otherwise only reached
 // through client-side links
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const mods = (await getModsSafe()).filter(isListedMod)
+  const mods = (await getListPageMods()).filter(isListedMod)
   const latest = Math.max(0, ...mods.map((mod) => mod.uploadedTimestamp || 0))
   const lastModified = (timestamp?: number) => (timestamp ? new Date(timestamp) : undefined)
 

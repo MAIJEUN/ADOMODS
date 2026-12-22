@@ -6,10 +6,11 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Calendar, Crown, ExternalLink, Loader2, Package, Users } from "lucide-react"
 import { formatDate, getDeveloperInfo, getModId, isListedMod, isModOfDeveloper, type Mod } from "@/lib/mods"
-import Link from "next/link"
 import { modlistTeamUrl, type TeamLink, type TeamMemberLink } from "@/lib/modlist"
 import { useT } from "@/lib/use-lang"
 import { BackButton } from "@/components/back-button"
+import { HoverLink } from "@/components/hover-link"
+import { LoadError } from "@/components/load-error"
 import { ModCard, useMods } from "@/components/mod-card"
 import { useModDialog } from "@/components/mod-detail"
 import { DeveloperAvatar } from "@/components/developer"
@@ -49,9 +50,9 @@ function MemberChip({ member }: { member: TeamMemberLink }) {
   )
   if (member.href)
     return (
-      <Link href={member.href} className={chipClass}>
+      <HoverLink href={member.href} className={chipClass}>
         {body}
-      </Link>
+      </HoverLink>
     )
   if (member.external)
     return (
@@ -73,8 +74,8 @@ export default function DeveloperProfile({
   members?: TeamMemberLink[]
   teams?: TeamLink[]
 }) {
-  const { t, locale } = useT()
-  const { mods, error, isLoading } = useMods(initialMods)
+  const { t, locale, timeZone } = useT()
+  const { mods, error, isLoading, retry } = useMods(initialMods)
   const { openMod, dialog } = useModDialog(mods)
 
   const developerMods = useMemo(
@@ -107,18 +108,7 @@ export default function DeveloperProfile({
         </div>
       )}
 
-      {error && (
-        <Card className="border-destructive">
-          <CardHeader>
-            <CardTitle className="text-destructive">{t("common.error")}</CardTitle>
-            <CardDescription>
-              {t("common.loadError")}
-              <br />
-              <span className="text-xs font-mono mt-2 block">{error.message}</span>
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      )}
+      {error && <LoadError onRetry={retry} />}
 
       {!isLoading && !error && developerMods.length === 0 && (
         <Card>
@@ -152,8 +142,8 @@ export default function DeveloperProfile({
                   <span className="flex items-center gap-1.5">
                     <Calendar className="h-4 w-4" />
                     {firstUpload === latest.uploadedTimestamp
-                      ? formatDate(firstUpload, locale)
-                      : `${formatDate(firstUpload, locale)} ~ ${formatDate(latest.uploadedTimestamp, locale)}`}
+                      ? formatDate(firstUpload, locale, timeZone)
+                      : `${formatDate(firstUpload, locale, timeZone)} ~ ${formatDate(latest.uploadedTimestamp, locale, timeZone)}`}
                   </span>
                 )}
               </div>
@@ -179,7 +169,7 @@ export default function DeveloperProfile({
           {members && members.length > 0 && (
             <section className="space-y-4">
               <div className="flex items-center gap-2">
-                <h3 className="text-xl font-semibold">{t("dev.members")}</h3>
+                <h2 className="text-xl font-semibold">{t("dev.members")}</h2>
                 <Badge variant="secondary">{members.length}</Badge>
               </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -192,16 +182,16 @@ export default function DeveloperProfile({
 
           {teams && teams.length > 0 && (
             <section className="space-y-3">
-              <h3 className="flex items-center gap-2 text-xl font-semibold">
+              <h2 className="flex items-center gap-2 text-xl font-semibold">
                 <Users className="h-5 w-5" />
                 {t("dev.teams")}
-              </h3>
+              </h2>
               <div className="flex flex-wrap gap-2">
                 {teams.map((team) => (
-                  <Link key={team.href} href={team.href} className={chipClass}>
+                  <HoverLink key={team.href} href={team.href} className={chipClass}>
                     <MiniAvatar src={team.logo} name={team.name} square />
                     <span className="truncate font-medium">{team.name}</span>
-                  </Link>
+                  </HoverLink>
                 ))}
               </div>
             </section>
@@ -209,7 +199,7 @@ export default function DeveloperProfile({
 
           <section className="space-y-4">
             <div className="flex items-center gap-2">
-              <h3 className="text-xl font-semibold">{t("dev.mods")}</h3>
+              <h2 className="text-xl font-semibold">{t("dev.mods")}</h2>
               <Badge variant="secondary">{developerMods.length}</Badge>
             </div>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">

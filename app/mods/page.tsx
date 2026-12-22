@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import ModIndex from "@/components/mod-index"
 import { stripDiscordEmoji } from "@/lib/discord-markdown"
 import { getDisplayName, getModDevelopers, getModHref, isListedMod } from "@/lib/mods"
-import { getModsSafe } from "@/lib/mods-server"
+import { getListPageMods } from "@/lib/mods-server"
 
 export const revalidate = 3600
 
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 }
 
 export default async function ModsIndexPage() {
-  const mods = (await getModsSafe()).filter(isListedMod)
+  const mods = (await getListPageMods()).filter(isListedMod)
   // Only what the list shows, so the page stays light
   const entries = mods
     .map((mod) => ({
